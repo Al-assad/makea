@@ -19,8 +19,21 @@ const DIFFICULTY: Record<Locale, Record<DifficultyLevel, string>> = {
   sv: { 轻松: 'Enkel', 适中: 'Medelsvår', 进阶: 'Avancerad' },
 };
 
+export const CATEGORY_SHORT_LABELS: Record<Locale, Record<FurnitureCategory, string>> = {
+  'zh-CN': { stool: '凳子', table: '桌几', storage: '储物', shelf: '书架', chair: '椅子', desk: '办公' },
+  en: { stool: 'Stools', table: 'Tables', storage: 'Storage', shelf: 'Shelves', chair: 'Chairs', desk: 'Desks' },
+  ja: { stool: 'スツール', table: 'テーブル', storage: '収納', shelf: '棚', chair: 'チェア', desk: 'デスク' },
+  ko: { stool: '스툴', table: '테이블', storage: '수납', shelf: '선반', chair: '의자', desk: '책상' },
+  de: { stool: 'Hocker', table: 'Tische', storage: 'Stauraum', shelf: 'Regale', chair: 'Stühle', desk: 'Büro' },
+  sv: { stool: 'Pallar', table: 'Bord', storage: 'Förvaring', shelf: 'Hyllor', chair: 'Stolar', desk: 'Bänk' },
+};
+
 export function localizeCategory(category: FurnitureCategory, locale: Locale): string {
   return CATEGORY_LABELS[locale][category];
+}
+
+export function localizeCategoryShort(category: FurnitureCategory, locale: Locale): string {
+  return CATEGORY_SHORT_LABELS[locale][category];
 }
 
 export function localizeDifficulty(difficulty: DifficultyLevel, locale: Locale): string {

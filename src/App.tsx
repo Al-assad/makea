@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AssemblyWorkbench } from './components/AssemblyWorkbench';
 import { CatalogHome } from './components/CatalogHome';
-import type { AppMode, VisualStyle } from './types/furniture';
+import { LandingHero } from './components/LandingHero';
+import type { AppMode, ViewMode } from './types/furniture';
 import { IKEA_CATALOG } from './data/ikeaCatalog';
 import {
   DEFAULT_FURNITURE_ID,
@@ -13,24 +14,25 @@ import { useLocale } from './i18n';
 import { localizeModel } from './i18n/localizeModel';
 import { soundEngine } from './utils/sound';
 
-const VISUAL_STORAGE_KEY = 'makea_visual_preference';
-const LEGACY_VISUAL_STORAGE_KEY = 'flatpack_visual_preference';
+const VIEW_STORAGE_KEY = 'makea_view_mode_v1';
+const LEGACY_VIEW_KEYS = ['makea_visual_preference', 'flatpack_visual_preference'];
+const LANDING_MODEL_IDS = ['billy', 'bekvam', 'fjallbo', 'raskog'];
 const COMPLETED_STORAGE_KEY = 'makea_completed_v1';
 const LEGACY_COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
 
 interface RouteState {
-  view: 'home' | 'workbench';
+  view: 'landing' | 'catalog' | 'workbench';
   modelId: string;
   mode: AppMode;
 }
 
 function parseHashRoute(): RouteState {
   if (typeof window === 'undefined') {
-    return { view: 'home', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
+    return { view: 'landing', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
   }
   const hash = window.location.hash.replace(/^#\/?/, '');
-  if (!hash) {
-    return { view: 'home', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
+  if (hash === 'catalog') {
+    return { view: 'catalog', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
   }
   const [segment, id, modeSeg] = hash.split('/');
   const model = segment === 'studio' && id ? getFurnitureModelById(id, IKEA_CATALOG) : undefined;
@@ -39,7 +41,22 @@ function parseHashRoute(): RouteState {
       modeSeg === 'unpack' && model.prepGuide ? 'unpack' : 'inspect';
     return { view: 'workbench', modelId: id, mode };
   }
-  return { view: 'home', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
+  return { view: 'landing', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
+}
+
+function loadViewPreference(): ViewMode | null {
+  try {
+    const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    if (saved === 'solid' || saved === 'sketch' || saved === 'xray') return saved;
+    for (const key of LEGACY_VIEW_KEYS) {
+      const legacy = window.localStorage.getItem(key);
+      if (legacy === 'line-manual') return 'sketch';
+      if (legacy === 'matte-wood') return 'solid';
+    }
+  } catch {
+    // The current session can still use the default for each route.
+  }
+  return null;
 }
 
 function loadCompletedIds(): string[] {
@@ -59,19 +76,13 @@ function loadCompletedIds(): string[] {
 export function App() {
   const { locale } = useLocale();
   const [route, setRoute] = useState<RouteState>(parseHashRoute);
-  const [visualPreference, setVisualPreference] = useState<VisualStyle | null>(() => {
-    try {
-      const value =
-        window.localStorage.getItem(VISUAL_STORAGE_KEY) ??
-        window.localStorage.getItem(LEGACY_VISUAL_STORAGE_KEY);
-      return value === 'line-manual' || value === 'matte-wood' ? value : null;
-    } catch {
-      return null;
-    }
-  });
-  const changeVisualPreference = useCallback((value: VisualStyle) => {
-    setVisualPreference(value);
-    try { window.localStorage.setItem(VISUAL_STORAGE_KEY, value); } catch { /* session preference still applies */ }
+  const [viewPreference, setViewPreference] = useState(loadViewPreference);
+  const viewMode = viewPreference ?? (
+    route.view === 'workbench' && (route.mode === 'unpack' || route.mode === 'guide') ? 'sketch' : 'solid'
+  );
+  const changeViewMode = useCallback((value: ViewMode) => {
+    setViewPreference(value);
+    try { window.localStorage.setItem(VIEW_STORAGE_KEY, value); } catch { /* session preference still applies */ }
   }, []);
   const [soundOn, setSoundOn] = useState<boolean>(true);
   const [completedIds, setCompletedIds] = useState<string[]>(loadCompletedIds);
@@ -101,36 +112,18 @@ export function App() {
     });
   }, []);
 
+  const navigate = useCallback((hash: string) => {
+    if (window.location.hash !== hash) window.location.hash = hash;
+    setRoute(parseHashRoute());
+  }, []);
+
+  const enterCatalog = useCallback(() => navigate('#/catalog'), [navigate]);
+  const backToLanding = useCallback(() => navigate('#/'), [navigate]);
   const enterWorkbench = useCallback((modelId: string, mode: AppMode) => {
-    const resolved = getFurnitureModelById(modelId, IKEA_CATALOG);
-    const validId = resolved ? resolved.meta.id : DEFAULT_FURNITURE_ID;
-    const validMode = mode === 'unpack' && !resolved?.prepGuide ? 'inspect' : mode;
-    const nextHash = `#/studio/${validId}/${validMode}`;
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash;
-    }
-    setRoute({ view: 'workbench', modelId: validId, mode: validMode });
-  }, []);
-
-  const selectModelInWorkbench = useCallback((modelId: string) => {
-    const resolved = getFurnitureModelById(modelId, IKEA_CATALOG);
-    const validId = resolved ? resolved.meta.id : DEFAULT_FURNITURE_ID;
-    setRoute((prev) => {
-      const mode = prev.mode === 'unpack' && !resolved?.prepGuide ? 'inspect' : prev.mode;
-      const nextHash = `#/studio/${validId}/${mode}`;
-      if (window.location.hash !== nextHash) {
-        window.location.hash = nextHash;
-      }
-      return { view: 'workbench', modelId: validId, mode };
-    });
-  }, []);
-
-  const backHome = useCallback(() => {
-    if (window.location.hash) {
-      window.history.pushState(null, '', window.location.pathname + window.location.search);
-    }
-    setRoute((prev) => ({ ...prev, view: 'home' }));
-  }, []);
+    const model = getFurnitureModelById(modelId, IKEA_CATALOG) ?? FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID];
+    const validMode = mode === 'unpack' && !model.prepGuide ? 'inspect' : mode;
+    navigate(`#/studio/${model.meta.id}/${validMode}`);
+  }, [navigate]);
 
   const rawWorkbenchModel = useMemo(() => {
     if (route.view !== 'workbench') return null;
@@ -143,21 +136,44 @@ export function App() {
   const activeWorkbenchModel = useMemo(() => rawWorkbenchModel && localizeModel(rawWorkbenchModel, locale), [rawWorkbenchModel, locale]);
   const localizedModels = useMemo(() => FURNITURE_MODELS.map((model) => localizeModel(model, locale)), [locale]);
 
+  const previewModels = useMemo(
+    () => LANDING_MODEL_IDS.map((id) => localizeModel(FURNITURE_MODEL_MAP[id], locale)),
+    [locale],
+  );
+  const toggleSound = useCallback(() => setSoundOn((value) => !value), []);
+
   if (route.view === 'workbench' && activeWorkbenchModel) {
     return (
       <AssemblyWorkbench
         model={activeWorkbenchModel}
         allModels={localizedModels}
         initialMode={route.mode}
-        visualPreference={visualPreference}
-        onVisualPreference={changeVisualPreference}
+        viewMode={viewMode}
+        onChangeViewMode={changeViewMode}
         onModeChange={(mode) => enterWorkbench(activeWorkbenchModel.meta.id, mode)}
         soundOn={soundOn}
-        onToggleSound={() => setSoundOn((v) => !v)}
+        onToggleSound={toggleSound}
         isCompleted={completedIds.includes(activeWorkbenchModel.meta.id)}
         onCompleteBuild={() => markCompleted(activeWorkbenchModel.meta.id)}
-        onSelectModel={selectModelInWorkbench}
-        onBackHome={backHome}
+        onSelectModel={(id) => enterWorkbench(id, route.mode)}
+        onBackHome={enterCatalog}
+      />
+    );
+  }
+
+  if (route.view === 'landing') {
+    return (
+      <LandingHero
+        previewModels={previewModels}
+        viewMode={viewMode}
+        onChangeViewMode={changeViewMode}
+        soundOn={soundOn}
+        onToggleSound={toggleSound}
+        completedCount={completedIds.length}
+        totalCount={IKEA_CATALOG.length}
+        onEnterCatalog={enterCatalog}
+        onTryBilly={() => enterWorkbench('billy', 'unpack')}
+        onEnterModel={enterWorkbench}
       />
     );
   }
@@ -165,13 +181,14 @@ export function App() {
   return (
     <CatalogHome
       flagshipModels={FURNITURE_MODELS}
-      visualStyle={visualPreference ?? 'matte-wood'}
-      onVisualPreference={changeVisualPreference}
+      viewMode={viewMode}
+      onChangeViewMode={changeViewMode}
       catalog={IKEA_CATALOG}
       completedIds={completedIds}
       soundOn={soundOn}
-      onToggleSound={() => setSoundOn((v) => !v)}
+      onToggleSound={toggleSound}
       onEnterWorkbench={enterWorkbench}
+      onBackLanding={backToLanding}
     />
   );
 }

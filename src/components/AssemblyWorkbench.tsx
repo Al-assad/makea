@@ -17,8 +17,6 @@ import {
   MousePointerClick,
   RotateCcw,
   RotateCw,
-  Scan,
-  Sparkles,
   Volume2,
   VolumeX,
   Wrench,
@@ -27,6 +25,7 @@ import {
 import { FurnitureViewport } from './FurnitureViewport';
 import { ManualLoupe } from './ManualLoupe';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
 import { useLocale } from '../i18n';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
@@ -34,7 +33,7 @@ import type {
   AppMode,
   GuideDirection,
   ProjectedStageOverlay,
-  VisualStyle,
+  ViewMode,
   BuildInteractionKind,
   BuildTask,
   FurnitureModelDefinition,
@@ -49,8 +48,8 @@ interface AssemblyWorkbenchProps {
   model: FurnitureModelDefinition;
   allModels: FurnitureModelDefinition[];
   initialMode?: AppMode;
-  visualPreference: VisualStyle | null;
-  onVisualPreference: (value: VisualStyle) => void;
+  viewMode: ViewMode;
+  onChangeViewMode: (mode: ViewMode) => void;
   onModeChange: (mode: AppMode) => void;
   soundOn: boolean;
   onToggleSound: () => void;
@@ -169,8 +168,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   model,
   allModels,
   initialMode = 'build',
-  visualPreference,
-  onVisualPreference,
+  viewMode,
+  onChangeViewMode,
   onModeChange,
   soundOn,
   onToggleSound,
@@ -186,7 +185,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   );
 
   const [mode, setMode] = useState<AppMode>(initialMode);
-  const [xray, setXray] = useState(false);
+  const [cameraMoved, setCameraMoved] = useState(false);
+  const [cameraDragged, setCameraDragged] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [prepTab, setPrepTab] = useState<'tools' | 'parts'>('tools');
   const [checked, setChecked] = useState<Partial<Record<string, 'checked' | 'missing'>>>({});
@@ -199,7 +199,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const leaderLine = useRef<SVGPathElement>(null);
   const leaderDot = useRef<SVGCircleElement>(null);
   const calloutElements = useRef(new Map<string, HTMLButtonElement>());
-  const visualStyle = visualPreference ?? (mode === 'unpack' || mode === 'guide' ? 'line-manual' : 'matte-wood');
+  const viewportProps = viewModeToViewportProps(viewMode);
   const overlayCallbackRef = useRef<((overlay: ProjectedStageOverlay) => void) | null>(null);
   overlayCallbackRef.current = ({ loupeAnchor, callouts }) => {
     const stage = stageRef.current;
@@ -296,6 +296,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   useEffect(() => {
     resetInteractionMotion();
     setExplode(0);
+    setCameraMoved(false);
+    setCameraDragged(false);
     setSelectedPartId(null);
     setHoveredPartId(null);
     setGuideStepIndex(0);
@@ -605,6 +607,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setBuildFeedback(false);
     soundEngine.playUiPress();
   }, [model.buildTasks, partMap, resetInteractionMotion]);
+
+  const resetCamera = () => {
+    setResetCameraToken((token) => token + 1);
+    setCameraMoved(false);
+    setCameraDragged(false);
+    soundEngine.playUiPress();
+  };
 
   const handleWobbleTest = useCallback(() => {
     setWobbleTestToken((n) => n + 1);
@@ -951,29 +960,28 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         </nav>
 
         <div className="paper-toolbar" role="toolbar" aria-label={t('toolbar')}>
+          <ViewModeToggle value={viewMode} onChange={onChangeViewMode} />
           <LanguageSwitcher />
-          <div className="paper-segment" aria-label={t('style')}>
-            <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>{t('manual')}</button>
-            <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>{t('wood')}</button>
-          </div>
-          <button className="paper-button icon view-xray" title={t('xray')} aria-label={t('xray')} aria-pressed={xray} onClick={() => setXray(!xray)}><Scan size={15} /></button>
-          {(mode === 'inspect' || (mode === 'build' && isBuildComplete)) && <button className="paper-button icon" title={t('wobble')} aria-label={t('wobble')} onClick={handleWobbleTest}><Sparkles size={15} /></button>}
-          <button className="paper-button icon" title={t('resetView')} aria-label={t('resetView')} onClick={() => setResetCameraToken((n) => n + 1)}><RotateCcw size={15} /></button>
           <button className="paper-button icon" title={t('sound')} aria-label={t('sound')} aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
         </div>
       </header>
 
       <div className="paper-layout">
         <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} aria-label={t('stage')}>
-          <div className="paper-viewport" ref={viewportRef}>
-            <FurnitureViewport model={model} variant="workbench" visualStyle={visualStyle} {...paperModeProps}
-              xray={xray} explode={explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
+          <div className="paper-viewport" ref={viewportRef} onPointerMove={(event) => {
+            if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
+          }}>
+            <FurnitureViewport model={model} variant="workbench" {...viewportProps} {...paperModeProps}
+              explode={explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
               onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
               guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
               buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
               buildMalletHitToken={malletHitToken} buildSnapFeedbackToken={buildSnapToken} buildErrorShakeToken={buildShakeToken}
               onClickGhostSlot={handlePlaceBuildPart} onClickActivePart={handleClickActive3DPart}
-              resetCameraToken={resetCameraToken} wobbleTestToken={wobbleTestToken} />
+              resetCameraToken={resetCameraToken} onCameraMoved={(moved) => {
+                setCameraMoved(moved);
+                if (!moved) setCameraDragged(false);
+              }} wobbleTestToken={wobbleTestToken} />
           </div>
           {(mode === 'guide' || (mode === 'build' && !isBuildComplete)) && <div className="paper-stage-step">
             <strong>{mode === 'guide' ? guideStepIndex + 1 : builtTaskCount + 1}</strong>
@@ -988,7 +996,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 <path ref={leaderLine} /><circle ref={leaderDot} r={3} fill="white" />
               </g>
             </svg>
-            <ManualLoupe loupe={loupe} visualStyle={visualStyle} />
+            <ManualLoupe loupe={loupe} visualStyle={viewportProps.visualStyle} />
           </>}
 
           {callouts.map((callout) => <button key={callout.id} className="paper-callout"
@@ -1019,7 +1027,12 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               </>}
               {mode === 'build' && !isBuildComplete && <button className="paper-button" aria-pressed={buildShowHints} onClick={() => setBuildShowHints(!buildShowHints)}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>}
             </div>
-            <span className="paper-stage-hint">{mode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
+            <div className="paper-stage-trailing">
+              {cameraMoved && cameraDragged && <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
+                <RotateCcw size={13} /> {t('resetViewShort')}
+              </button>}
+              <span className="paper-stage-hint">{mode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
+            </div>
           </div>
         </section>
 
@@ -1151,6 +1164,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
               <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
                 <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
+              <button type="button" className="paper-button paper-stability" onClick={handleWobbleTest}>{t('wobble')}</button>
               <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
                 <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
                   onClick={() => setSelectedPartId(part.id)}>

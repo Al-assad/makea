@@ -33,6 +33,7 @@ export interface FurnitureViewportProps {
   visualStyle: VisualStyle;
   xray?: boolean;
   explode?: number; // 0..1
+  autoBreathExplode?: boolean;
   selectedPartId?: string | null;
   highlightedPartIds?: string[];
   onSelectPart?: (partId: string | null) => void;
@@ -59,6 +60,7 @@ export interface FurnitureViewportProps {
 
   // Camera & test triggers
   resetCameraToken?: number;
+  onCameraMoved?: (moved: boolean) => void;
   wobbleTestToken?: number;
   overlayCallbackRef?: React.MutableRefObject<((overlay: ProjectedStageOverlay) => void) | null>;
 }
@@ -207,6 +209,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
   const defaultCamTarget = isShowcase ? props.model.meta.heroCameraTarget : props.model.meta.defaultCameraTarget;
 
   const guideAnimElapsedRef = useRef(0);
+  const lastCameraMovedRef = useRef<boolean | undefined>(undefined);
   const animStateRef = useRef({
     snapStart: 0,
     shakeStart: 0,
@@ -265,6 +268,10 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     );
 
     animStateRef.current.userInteractedShowcase = false;
+    if (animStateRef.current.hoveredPartId !== null) {
+      animStateRef.current.hoveredPartId = null;
+      propsRef.current.onHoverPart?.(null);
+    }
     animStateRef.current.camLerpActive = false;
 
     // Background seamlessly matches cozy sunlit studio backdrop
@@ -307,11 +314,37 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     controls.target.set(...initCamTarget);
     controls.update();
 
+    const notifyCameraMoved = (moved: boolean) => {
+      const onCameraMoved = propsRef.current.onCameraMoved;
+      if (!onCameraMoved || lastCameraMovedRef.current === moved) return;
+      lastCameraMovedRef.current = moved;
+      onCameraMoved(moved);
+    };
+    const dragStartCamPos = new THREE.Vector3();
+    const dragStartTarget = new THREE.Vector3();
+    let userOrbiting = false;
     const onControlStart = () => {
       animStateRef.current.camLerpActive = false;
-      animStateRef.current.userInteractedShowcase = true;
+      userOrbiting = true;
+      dragStartCamPos.copy(camera.position);
+      dragStartTarget.copy(controls.target);
+    };
+    const onControlChange = () => {
+      if (!userOrbiting) return;
+      if (
+        camera.position.distanceToSquared(dragStartCamPos) > 1.6e-5 ||
+        controls.target.distanceToSquared(dragStartTarget) > 1.6e-5
+      ) {
+        animStateRef.current.userInteractedShowcase = true;
+        notifyCameraMoved(true);
+      }
+    };
+    const onControlEnd = () => {
+      userOrbiting = false;
     };
     controls.addEventListener('start', onControlStart);
+    controls.addEventListener('change', onControlChange);
+    controls.addEventListener('end', onControlEnd);
 
     // Warm Cozy Low-Poly Game Lighting
     const hemiLight = new THREE.HemisphereLight(0xfffdf7, 0xe8dec9, 1.32);
@@ -489,7 +522,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (showcaseMode) {
+      if (showcaseMode && !propsRef.current.onHoverPart) {
+        onPointerLeave();
         renderer.domElement.style.cursor = 'grab';
         return;
       }
@@ -607,14 +641,12 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     function updateStageStyle(style: VisualStyle, mode: AppMode, isFlatStage: boolean) {
       const manual = style === 'line-manual';
-      if (!showcaseMode) {
-        scene.background = manual ? paperBackground : studioBackground;
-        studioMarks.visible = !manual && !isFlatStage;
-        floor.position.y = studioMarks.visible ? -0.019 : -0.0015;
-        floorMat.opacity = manual ? 0.055 : 0.10;
-        floorMat.color.setHex(manual ? 0x625d54 : 0x3b3123);
-        prepOutline.visible = manual && mode === 'unpack';
-      }
+      if (!showcaseMode) scene.background = manual ? paperBackground : studioBackground;
+      studioMarks.visible = !manual && !isFlatStage;
+      floor.position.y = studioMarks.visible ? -0.019 : -0.0015;
+      floorMat.opacity = manual ? 0.055 : 0.10;
+      floorMat.color.setHex(manual ? 0x625d54 : 0x3b3123);
+      prepOutline.visible = !showcaseMode && manual && mode === 'unpack';
       hemiLight.color.copy(manual ? paperSky : warmSky);
       hemiLight.groundColor.copy(manual ? paperBounce : warmBounce);
       hemiLight.intensity = manual ? 2.15 : 1.32;
@@ -722,6 +754,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       }
 
       if (stageChanged || cameraReset) {
+        notifyCameraMoved(false);
         if (mode === 'unpack') {
           focusUnpackCamera();
         } else {
@@ -831,6 +864,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (mode === 'inspect') {
         const ex = p.explode ?? 0;
+        const effectiveExplode = p.autoBreathExplode && !st.userInteractedShowcase && ex === 0
+          ? (1 - Math.cos(now * 0.00075)) * 0.11
+          : ex;
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
@@ -838,7 +874,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
           const isSelected = !showcaseMode && p.selectedPartId === spec.id;
           const popBoost = isSelected ? 0.14 : 0;
-          const effEx = ex + popBoost;
+          const effEx = effectiveExplode + popBoost;
 
           const tx = spec.assembledPos[0] + spec.explodeOffset[0] * effEx;
           const ty =
@@ -853,7 +889,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             visualStyle: p.visualStyle,
             xray,
             selected: isSelected,
-            hovered: !showcaseMode && st.hoveredPartId === spec.id,
+            hovered: st.hoveredPartId === spec.id,
             highlighted: !showcaseMode && highlightedIds.has(spec.id),
             activeStep: false,
           });
@@ -1170,6 +1206,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('change', onControlChange);
+      controls.removeEventListener('end', onControlEnd);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);

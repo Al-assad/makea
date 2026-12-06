@@ -7,9 +7,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
-  Scan,
   Search,
-  Sparkles,
   Volume2,
   VolumeX,
   Wrench,
@@ -18,10 +16,11 @@ import {
 import { FurnitureViewport } from './FurnitureViewport';
 import { PartIcon, getIconForFurniture } from './PartIcons';
 import { useLocale } from '../i18n';
-import { localizeCatalogItem, localizeCategory } from '../i18n/catalogLocale';
+import { localizeCatalogItem, localizeCategoryShort } from '../i18n/catalogLocale';
 import { localizeModel } from '../i18n/localizeModel';
 import type { LocalizedCatalogItem } from '../i18n/types';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
 import { ScaleSlider } from './ScaleSlider';
 import { getFurnitureModelById, resolveFurnitureModel } from '../models';
 import {
@@ -30,7 +29,7 @@ import {
 } from '../three/thumbnailRenderer';
 import type {
   AppMode,
-  VisualStyle,
+  ViewMode,
   FurnitureCategory,
   FurnitureModelDefinition,
   IkeaCatalogItem,
@@ -39,13 +38,14 @@ import { soundEngine } from '../utils/sound';
 
 interface CatalogHomeProps {
   flagshipModels: FurnitureModelDefinition[];
-  visualStyle: VisualStyle;
-  onVisualPreference: (style: VisualStyle) => void;
+  viewMode: ViewMode;
+  onChangeViewMode: (mode: ViewMode) => void;
   catalog: IkeaCatalogItem[];
   completedIds: string[];
   soundOn: boolean;
   onToggleSound: () => void;
   onEnterWorkbench: (modelId: string, mode: AppMode) => void;
+  onBackLanding: () => void;
 }
 
 type FilterKey = 'all' | FurnitureCategory;
@@ -151,22 +151,24 @@ const CrateTile: React.FC<{
 
 export const CatalogHome: React.FC<CatalogHomeProps> = ({
   flagshipModels,
-  visualStyle,
-  onVisualPreference,
+  viewMode,
+  onChangeViewMode,
   catalog,
   completedIds,
   soundOn,
   onToggleSound,
   onEnterWorkbench,
+  onBackLanding,
 }) => {
   const { t, locale } = useLocale();
   const [featuredId, setFeaturedId] = useState<string>(
     flagshipModels[0]?.meta.id ?? 'bekvam',
   );
   const [heroExplode, setHeroExplode] = useState<number>(0);
-  const [heroXray, setHeroXray] = useState<boolean>(false);
-  const [resetCamToken, setResetCamToken] = useState<number>(0);
-  const [wobbleToken, setWobbleToken] = useState<number>(0);
+  const [resetCamToken, setResetCamToken] = useState(0);
+  const [cameraMoved, setCameraMoved] = useState(false);
+  const [cameraDragged, setCameraDragged] = useState(false);
+  const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
   const [shelfOpen, setShelfOpen] = useState<boolean>(true);
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
@@ -183,6 +185,15 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
   const featuredModel = useMemo(() => localizeModel(rawFeaturedModel, locale), [rawFeaturedModel, locale]);
   const localizedCatalog = useMemo(() => catalog.map((item) => localizeCatalogItem(item, locale)), [catalog, locale]);
+
+  const hoveredPart = featuredModel.parts.find((part) => part.id === hoveredPartId);
+  const viewportProps = viewModeToViewportProps(viewMode);
+  const resetCamera = () => {
+    setResetCamToken((token) => token + 1);
+    setCameraMoved(false);
+    setCameraDragged(false);
+    soundEngine.playUiPress();
+  };
 
   const isFeaturedCompleted = completedSet.has(featuredModel.meta.id);
 
@@ -212,6 +223,11 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   const remainingCount = Math.max(0, filteredCatalog.length - visibleCatalog.length);
 
   const handleSelectFurniture = (id: string, isMystery = false) => {
+    if (id !== featuredId) {
+      setCameraMoved(false);
+      setCameraDragged(false);
+      setHoveredPartId(null);
+    }
     setFeaturedId(id);
     setHeroExplode(0);
     if (isMystery) {
@@ -245,7 +261,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
       {/* ==================== LEFT: BOUNDED 3D MINIATURE CODEX SHELF ==================== */}
       <aside className="game-shelf" aria-label={t('catalog')}>
         <div className="shelf-header">
-          <div className="shelf-brand">
+          <button type="button" className="shelf-brand" aria-label={`MAKEA · ${t('landing.backHome')}`}
+            onClick={() => { soundEngine.playUiPress(); onBackLanding(); }}>
             <span className="ikea-cube-badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
                 <path
@@ -262,16 +279,16 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 />
               </svg>
             </span>
-            <div className="shelf-brand-text">
-              <div className="shelf-title">MAKEA</div>
-              <div className="shelf-progress-line">
+            <span className="shelf-brand-text">
+              <span className="shelf-title">MAKEA</span>
+              <span className="shelf-progress-line">
                 <span>{t('completed')}</span>
                 <strong>
                   {completedIds.length} / {catalog.length}
                 </strong>
-              </div>
-            </div>
-          </div>
+              </span>
+            </span>
+          </button>
 
           <button
             type="button"
@@ -319,7 +336,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
           <button
             type="button"
-            className="g-btn g-btn-yellow g-btn-icon mystery-btn"
+            className="g-btn g-btn-icon mystery-btn"
             onClick={handleRandomPick}
             title={t('random')}
             aria-label={t('random')}
@@ -329,19 +346,18 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
         </div>
 
         {/* Clean 7-Category Recessed Tabs */}
-        <div className="shelf-tabs-well" role="tablist" aria-label={t('categories')}>
+        <div className="shelf-tabs-well" role="group" aria-label={t('categories')}>
           {FILTER_TABS.map((tab) => {
             const active = activeFilter === tab;
             return (
               <button
                 key={tab}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 className={`shelf-tab ${active ? 'active' : ''}`}
                 onClick={() => handleFilterChange(tab)}
               >
-                <span>{tab === 'all' ? t('all') : localizeCategory(tab, locale)}</span>
+                <span>{tab === 'all' ? t('all') : localizeCategoryShort(tab, locale)}</span>
               </button>
             );
           })}
@@ -402,16 +418,32 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
       {/* ==================== RIGHT: ALWAYS-ON LIVE 3D TURNTABLE DIORAMA ==================== */}
       <main className="game-stage-area" aria-label={t('stage')}>
-        <div className="game-stage-canvas">
+        <div className="game-stage-canvas" onPointerMove={(event) => {
+          if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
+        }}>
           <FurnitureViewport
             model={featuredModel}
             variant="showcase"
-            visualStyle={visualStyle}
-            xray={heroXray}
+            {...viewportProps}
             explode={heroExplode}
             resetCameraToken={resetCamToken}
-            wobbleTestToken={wobbleToken}
+            onCameraMoved={(moved) => {
+              setCameraMoved(moved);
+              if (!moved) setCameraDragged(false);
+            }}
+            onHoverPart={setHoveredPartId}
           />
+          {hoveredPart && (
+            <div className="stage-part-tag">
+              <strong>{hoveredPart.name}</strong>
+              {hoveredPart.dimensions && <span>{hoveredPart.dimensions}</span>}
+            </div>
+          )}
+          {cameraMoved && cameraDragged && (
+            <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
+              <RotateCcw size={13} /> {t('resetViewShort')}
+            </button>
+          )}
         </div>
 
         <div className="stage-hud-top">
@@ -433,55 +465,13 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
           </div>
 
           <div className="stage-hud-right game-stage-tools">
+            <ViewModeToggle value={viewMode} onChange={onChangeViewMode} />
             <LanguageSwitcher />
-            <div className="paper-segment" aria-label={t('style')}>
-              <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>{t('manual')}</button>
-              <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>{t('wood')}</button>
-            </div>
-            <button
-              type="button"
-              className={`g-btn g-btn-icon ${heroXray ? 'g-btn-blue' : ''}`}
-              onClick={() => {
-                setHeroXray((v) => !v);
-                soundEngine.playUiPress();
-              }}
-              title={t('xray')}
-              aria-label={t('xray')}
-            >
-              <Scan size={16} />
-            </button>
-
-            <button
-              type="button"
-              className="g-btn g-btn-icon"
-              onClick={() => {
-                setWobbleToken((n) => n + 1);
-                soundEngine.playWobbleCreak();
-              }}
-              title={t('wobble')}
-              aria-label={t('wobble')}
-            >
-              <Sparkles size={16} />
-            </button>
-
-            <button
-              type="button"
-              className="g-btn g-btn-icon"
-              onClick={() => {
-                setResetCamToken((n) => n + 1);
-                setHeroExplode(0);
-                soundEngine.playUiPress();
-              }}
-              title={t('resetView')}
-              aria-label={t('resetView')}
-            >
-              <RotateCcw size={16} />
-            </button>
-
             <button
               type="button"
               className="g-btn g-btn-icon"
               onClick={onToggleSound}
+              aria-pressed={soundOn}
               title={soundOn ? t('mute') : t('unmute')}
               aria-label={soundOn ? t('mute') : t('unmute')}
             >
