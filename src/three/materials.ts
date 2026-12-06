@@ -459,14 +459,15 @@ export function createAllenKeyObject(): THREE.Group {
 }
 
 const baseSurfaceStates = new WeakMap<THREE.Mesh, {
-  opacity: number; transparent: boolean; depthWrite: boolean; roughness: number;
+  opacity: number; transparent: boolean; depthWrite: boolean; roughness: number; metalness: number;
+  polygonOffset: boolean; polygonOffsetFactor: number; polygonOffsetUnits: number;
 }>();
 
 function baseSurfaceState(mesh: THREE.Mesh, mat: THREE.MeshStandardMaterial) {
   let state = baseSurfaceStates.get(mesh);
   if (!state) {
-    const { opacity, transparent, depthWrite, roughness } = mat;
-    state = { opacity, transparent, depthWrite, roughness };
+    const { opacity, transparent, depthWrite, roughness, metalness, polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = mat;
+    state = { opacity, transparent, depthWrite, roughness, metalness, polygonOffset, polygonOffsetFactor, polygonOffsetUnits };
     baseSurfaceStates.set(mesh, state);
   }
   return state;
@@ -511,85 +512,78 @@ export function stylePartObject(
     xray: boolean;
     selected: boolean;
     hovered: boolean;
+    highlighted?: boolean;
     activeStep: boolean;
     ghost?: boolean;
     ghostAligned?: boolean;
     dimmed?: boolean;
   },
 ) {
-  const { visualStyle, xray, selected, hovered, activeStep, ghost, ghostAligned, dimmed } = opts;
+  const { visualStyle, xray, selected, hovered, highlighted, activeStep, ghost, ghostAligned, dimmed } = opts;
+  const manual = visualStyle === 'line-manual';
+  const marked = selected || highlighted;
+  const accent = 0x0058a3;
+  const ghostInk = ghostAligned ? accent : 0xb77b25;
+  const ghostSurface = manual ? (ghostAligned ? 0xbad9f2 : 0xf9dfb6) : (ghostAligned ? accent : 0xd99b26);
 
-  part.meshes.forEach((mesh) => {
+  for (const mesh of part.meshes) {
     const mat = mesh.material as THREE.MeshStandardMaterial;
-    const baseHex = part.baseColors.get(mesh) ?? 0xefe2cc;
-    const baseMap = part.baseMaps.get(mesh) ?? null;
-
     const base = baseSurfaceState(mesh, mat);
-    const manual = visualStyle === 'line-manual' && !ghost;
-    const map = manual ? null : baseMap;
-    if (mat.map !== map) {
+    const map = manual ? null : part.baseMaps.get(mesh) ?? null;
+    const xraySurface = xray && (part.isWood || base.transparent);
+    const fade = ghost ? (manual ? 0.16 : ghostAligned ? 0.34 : 0.22) : xraySurface ? 0.22 : dimmed ? 0.32 : 1;
+    const transparent = base.transparent || fade < 1;
+    if (mat.map !== map || mat.transparent !== transparent) {
       mat.map = map;
+      mat.transparent = transparent;
       mat.needsUpdate = true;
     }
-
-    const xraySurface = xray && (part.isWood || base.transparent);
-    const fade = ghost ? (ghostAligned ? .34 : .22) : xraySurface ? .22 : dimmed ? .32 : 1;
-    mat.opacity = base.opacity * fade;
-    mat.transparent = base.transparent || fade < 1;
+    mat.opacity = ghost && manual ? 0.16 : base.opacity * fade;
     mat.depthWrite = base.depthWrite && !ghost && !xraySurface;
-    mat.polygonOffset = Boolean(ghost);
-    mat.polygonOffsetFactor = ghost ? 2 : 0;
-    mat.polygonOffsetUnits = ghost ? 2 : 0;
-    mat.roughness = manual && part.isWood ? .96 : base.roughness;
+    mat.polygonOffset = Boolean(ghost) || base.polygonOffset;
+    mat.polygonOffsetFactor = ghost ? 2 : base.polygonOffsetFactor;
+    mat.polygonOffsetUnits = ghost ? 2 : base.polygonOffsetUnits;
+    mat.roughness = manual ? 0.94 : base.roughness;
+    mat.metalness = manual ? 0 : base.metalness;
 
     if (ghost) {
-      const color = ghostAligned ? 0x0058a3 : 0xd99b26;
-      mat.color.setHex(color);
-      mat.emissive.setHex(color);
-      mat.emissiveIntensity = .22;
-      return;
+      mat.color.setHex(ghostSurface);
+      mat.emissive.setHex(ghostSurface);
+      mat.emissiveIntensity = manual ? 0.06 : 0.22;
+      continue;
     }
 
-    const manualColor = part.isWood ? 0xffffff : part.isDowel ? 0xf0ece3 : 0xd8e0ea;
-    mat.color.setHex(manual ? manualColor : baseHex);
-
-    if (selected) {
-      mat.emissive.setHex(0x0058a3);
-      mat.emissiveIntensity = 0.26;
-    } else if (hovered) {
-      mat.emissive.setHex(0x0058a3);
-      mat.emissiveIntensity = 0.14;
+    const paperColor = part.isDowel ? 0xd9bc8c : part.isWood ? 0xfcfbf7 : 0xd6dce3;
+    mat.color.setHex(manual ? paperColor : part.baseColors.get(mesh) ?? 0xefe2cc);
+    if (marked || hovered) {
+      mat.emissive.setHex(manual ? 0x7cbae9 : accent);
+      mat.emissiveIntensity = manual ? (marked ? 0.085 : 0.045) : selected ? 0.26 : highlighted ? 0.20 : 0.14;
     } else if (activeStep) {
-      mat.emissive.setHex(0xe5b526);
-      mat.emissiveIntensity = part.isWood ? 0.12 : 0.3;
+      mat.emissive.setHex(manual ? 0xf5deb0 : 0xe5b526);
+      mat.emissiveIntensity = manual ? 0.06 : part.isWood ? 0.12 : 0.30;
     } else if (xray && !part.isWood) {
-      mat.emissive.setHex(0x0058a3);
-      mat.emissiveIntensity = 0.24;
+      mat.emissive.setHex(accent);
+      mat.emissiveIntensity = manual ? 0.085 : 0.24;
     } else {
       mat.emissive.setHex(0x000000);
       mat.emissiveIntensity = 0;
     }
-  });
+  }
 
-  part.edges.forEach((edge) => {
-    const lmat = edge.material as THREE.LineBasicMaterial;
+  for (const edge of part.edges) {
+    const line = edge.material as THREE.LineBasicMaterial;
     if (ghost) {
-      lmat.color.setHex(ghostAligned ? 0x0058a3 : 0xd99b26);
-      lmat.opacity = 0.65;
-      return;
-    }
-    if (selected) {
-      lmat.color.setHex(0x0058a3);
-      lmat.opacity = 0.92;
-    } else if (hovered) {
-      lmat.color.setHex(0x0058a3);
-      lmat.opacity = 0.58;
-    } else if (visualStyle === 'line-manual') {
-      lmat.color.setHex(0x1f252c);
-      lmat.opacity = dimmed ? 0.24 : 0.82;
+      line.color.setHex(ghostInk);
+      line.opacity = manual ? 0.78 : 0.65;
+    } else if (marked || hovered) {
+      line.color.setHex(accent);
+      line.opacity = marked ? 0.96 : manual ? 0.83 : 0.58;
+    } else if (manual) {
+      line.color.setHex(0x181816);
+      line.opacity = dimmed ? 0.25 : activeStep ? 1 : 0.90;
     } else {
-      lmat.color.setHex(0x4b4237);
-      lmat.opacity = xray && part.isWood ? 0.42 : dimmed ? 0.12 : 0.26;
+      line.color.setHex(0x4b4237);
+      line.opacity = xray && part.isWood ? 0.42 : dimmed ? 0.12 : 0.26;
     }
-  });
+  }
 }

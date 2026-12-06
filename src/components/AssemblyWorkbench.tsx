@@ -3,13 +3,17 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CircleAlert,
+  Shield,
+  Users,
+  Ruler,
+  Pause,
+  Play,
   ChevronLeft,
   ChevronRight,
   Disc,
-  Eye,
   Hammer,
   Hand,
-  Layers,
   MousePointerClick,
   RotateCcw,
   RotateCw,
@@ -20,14 +24,15 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import {
-  FurnitureViewport,
-  type AppMode,
-  type GuideDirection,
-} from './FurnitureViewport';
+import { FurnitureViewport } from './FurnitureViewport';
+import { ManualLoupe } from './ManualLoupe';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
 import type {
+  AppMode,
+  GuideDirection,
+  ProjectedStageOverlay,
+  VisualStyle,
   BuildInteractionKind,
   BuildTask,
   FurnitureModelDefinition,
@@ -42,6 +47,9 @@ interface AssemblyWorkbenchProps {
   model: FurnitureModelDefinition;
   allModels: FurnitureModelDefinition[];
   initialMode?: AppMode;
+  visualPreference: VisualStyle | null;
+  onVisualPreference: (value: VisualStyle) => void;
+  onModeChange: (mode: AppMode) => void;
   soundOn: boolean;
   onToggleSound: () => void;
   isCompleted: boolean;
@@ -111,6 +119,16 @@ const SlideTrackControl: React.FC<{
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(value * 100)}
+      onKeyDown={(event) => {
+        if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End', 'Enter'].includes(event.key)) return;
+        event.preventDefault();
+        const next = ['End', 'Enter'].includes(event.key) ? 1 : event.key === 'Home' ? 0 :
+          Math.max(0, Math.min(1, value + (['ArrowRight', 'ArrowUp'].includes(event.key) ? .1 : -.1)));
+        soundEngine.playSlideTick(next);
+        onChange(next);
+        if (next >= .94) onCommit();
+      }}
+      onPointerCancel={() => { draggingRef.current = false; }}
       onPointerDown={(e) => {
         draggingRef.current = true;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -147,6 +165,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   model,
   allModels,
   initialMode = 'build',
+  visualPreference,
+  onVisualPreference,
+  onModeChange,
   soundOn,
   onToggleSound,
   isCompleted,
@@ -162,6 +183,42 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [mode, setMode] = useState<AppMode>(initialMode);
   const [xray, setXray] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [prepTab, setPrepTab] = useState<'tools' | 'parts'>('tools');
+  const [checked, setChecked] = useState<Partial<Record<string, 'checked' | 'missing'>>>({});
+  const [rowHighlight, setRowHighlight] = useState<string[]>([]);
+  const [guidePaused, setGuidePaused] = useState(false);
+  const [guideSlowMotion, setGuideSlowMotion] = useState(false);
+  const stageRef = useRef<HTMLElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const leaderRef = useRef<SVGGElement>(null);
+  const leaderLine = useRef<SVGPathElement>(null);
+  const leaderDot = useRef<SVGCircleElement>(null);
+  const calloutElements = useRef(new Map<string, HTMLButtonElement>());
+  const visualStyle = visualPreference ?? (mode === 'unpack' || mode === 'guide' ? 'line-manual' : 'matte-wood');
+  const overlayCallbackRef = useRef<((overlay: ProjectedStageOverlay) => void) | null>(null);
+  overlayCallbackRef.current = ({ loupeAnchor, callouts }) => {
+    const stage = stageRef.current;
+    const lens = stage?.querySelector<HTMLElement>('.manual-loupe');
+    const offsetX = viewportRef.current?.offsetLeft ?? 0;
+    const offsetY = viewportRef.current?.offsetTop ?? 0;
+    if (leaderRef.current) {
+      leaderRef.current.style.visibility = loupeAnchor?.visible && lens ? 'visible' : 'hidden';
+      if (loupeAnchor?.visible && lens && stage) {
+        const endX = lens.offsetLeft + lens.offsetWidth / 2;
+        const endY = lens.offsetTop + lens.offsetHeight / 2;
+        const x = loupeAnchor.x + offsetX;
+        const y = loupeAnchor.y + offsetY;
+        leaderLine.current?.setAttribute('d', `M${x} ${y}L${endX} ${endY}`);
+        leaderDot.current?.setAttribute('cx', String(x));
+        leaderDot.current?.setAttribute('cy', String(y));
+      }
+    }
+    for (const [id, element] of calloutElements.current) {
+      const point = callouts.find((callout) => callout.id === id);
+      element.style.visibility = point?.visible ? 'visible' : 'hidden';
+      if (point?.visible) element.style.transform = `translate(${point.x + offsetX}px,${point.y + offsetY}px) translate(-50%,-50%)`;
+    }
+  };
 
   useEffect(() => {
     setMode(initialMode);
@@ -202,6 +259,20 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [resetCameraToken, setResetCameraToken] = useState(0);
   const [wobbleTestToken, setWobbleTestToken] = useState(0);
 
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    let lastAspect = viewport.clientWidth / Math.max(1, viewport.clientHeight);
+    const observer = new ResizeObserver(([entry]) => {
+      const nextAspect = entry.contentRect.width / Math.max(1, entry.contentRect.height);
+      if (Math.abs(nextAspect - lastAspect) < 0.12) return;
+      lastAspect = nextAspect;
+      setResetCameraToken((token) => token + 1);
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
   const activeTrayRef = useRef<HTMLButtonElement | null>(null);
 
   const resetInteractionMotion = useCallback(() => {
@@ -223,6 +294,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setSelectedPartId(null);
     setHoveredPartId(null);
     setGuideStepIndex(0);
+    setPrepTab('tools');
+    setChecked({});
+    setGuidePaused(false);
+    setRowHighlight([]);
     setGuideDirection('assemble');
     setGuideReplayToken((n) => n + 1);
     setBuiltTaskCount(0);
@@ -235,12 +310,12 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   }, [model.meta.id, model.buildTasks, model.parts, resetInteractionMotion]);
 
   useEffect(() => {
-    if (mode === 'build' && activeTrayRef.current) {
-      activeTrayRef.current.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
-      });
+    const item = activeTrayRef.current;
+    const body = item?.closest<HTMLElement>('.paper-dock-body');
+    if (mode === 'build' && item && body && body.scrollHeight > body.clientHeight) {
+      const content = body.getBoundingClientRect();
+      const row = item.getBoundingClientRect();
+      if (row.bottom > content.bottom || row.top < content.top) body.scrollTop += row.bottom - content.bottom + 8;
     }
   }, [mode, builtTaskCount]);
 
@@ -428,19 +503,24 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       resetInteractionMotion();
       soundEngine.playUiPress();
       setMode(nextMode);
+      onModeChange(nextMode);
+      setGuidePaused(false);
+      setRowHighlight([]);
       setSelectedPartId(null);
       setBuildFeedback(null);
       if (nextMode === 'inspect') {
         setResetCameraToken((n) => n + 1);
       }
     },
-    [resetInteractionMotion],
+    [resetInteractionMotion, onModeChange],
   );
 
   const handleGuideStepChange = useCallback(
     (nextIdx: number) => {
       const clamped = Math.max(0, Math.min(model.steps.length - 1, nextIdx));
       setGuideStepIndex(clamped);
+      setGuidePaused(false);
+      setRowHighlight([]);
       setGuideReplayToken((n) => n + 1);
       soundEngine.playUiPress();
     },
@@ -528,7 +608,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, [role=slider], select, summary, a')) return;
       if (mode === 'guide') {
         if (e.key === 'ArrowRight') {
           e.preventDefault();
@@ -575,7 +655,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   ]);
 
   const selectedPart = selectedPartId ? partMap[selectedPartId] : null;
-  const hoveredPart = hoveredPartId ? partMap[hoveredPartId] : null;
+
 
   const renderStatusBadge = () => {
     if (!activeBuildTask) return null;
@@ -686,6 +766,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         <button
           type="button"
           className={`g-btn g-btn-hold grow ${isHoldingAction ? 'holding' : ''}`}
+          onKeyDown={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+              event.preventDefault();
+              startHoldAction();
+            }
+          }}
+          onKeyUp={(event) => {
+            if (event.key === ' ' || event.key === 'Enter') stopHoldAction();
+          }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             startHoldAction();
@@ -716,6 +805,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         <button
           type="button"
           className={`g-btn g-btn-hold grow ${isHoldingAction ? 'holding' : ''}`}
+          onKeyDown={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+              event.preventDefault();
+              startHoldAction();
+            }
+          }}
+          onKeyUp={(event) => {
+            if (event.key === ' ' || event.key === 'Enter') stopHoldAction();
+          }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             startHoldAction();
@@ -781,651 +879,305 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     );
   };
 
-  const mobileSubtitle = (() => {
-    if (isBuildComplete) return '已盖章收入工坊图鉴 · 试试晃动稳固度';
-    const prefix = `第 ${builtTaskCount + 1}/${model.buildTasks.length} 组 · `;
-    switch (activeInteraction) {
-      case 'screw':
-        return `${prefix}长按拧紧螺丝`;
-      case 'cam-lock':
-        return `${prefix}长按拧转偏心轮 180°`;
-      case 'tap-hammer':
-        return `${prefix}连敲 ${requiredTaps} 下打入（${tapHits}/${requiredTaps}）`;
-      case 'slide-track':
-        return `${prefix}向右滑动推入导轨`;
-      case 'click-latch':
-        return `${prefix}轻按咔嗒扣合`;
-      default:
-        return activeBuildTask?.needsAlignment && !isCurrentBuildAligned
-          ? `${prefix}轻点零件旋转对齐`
-          : `${prefix}已对准，点击卡入`;
-    }
-  })();
+  const prep = model.prepGuide;
+  const guide = currentGuideStep;
+  const buildGuide = activeBuildTask?.guideStepIndex != null
+    ? model.steps[activeBuildTask.guideStepIndex] : undefined;
+  const stageStep = mode === 'guide' ? guide : mode === 'build' ? buildGuide : undefined;
+  const loupe = stageStep?.loupe;
+  const callouts = mode === 'unpack' ? prep?.unpackCallouts ?? [] : stageStep?.callouts ?? [];
+  const assemble = guideDirection === 'assemble';
+  const guideTitle = assemble ? guide?.title : guide?.disassembleTitle;
+  const guideDescription = assemble ? guide?.description : guide?.disassembleDescription;
+  const guideTip = assemble ? guide?.caution?.text ?? guide?.tip : guide?.disassembleTip;
+  const CautionIcon = assemble && guide?.caution
+    ? ({ protect: Shield, 'two-people': Users, wall: CircleAlert, align: Ruler }[guide.caution.icon])
+    : CircleAlert;
+  const distinct = (message: string | undefined, ...others: (string | undefined)[]) => {
+    const normalized = (value?: string) => value?.trim().replace(/[。！.!]+$/, '');
+    return !!normalized(message) && others.every((other) => normalized(other) !== normalized(message));
+  };
+  const nextStep = model.steps[assemble ? guideStepIndex + 1 : model.steps.length - guideStepIndex - 2];
+  const modeTabs: { id: AppMode; label: string }[] = prep
+    ? [{ id: 'unpack', label: '开箱' }, { id: 'guide', label: '分步装拆' }, { id: 'build', label: '亲手拼装' }, { id: 'inspect', label: '探索' }]
+    : [{ id: 'inspect', label: '探索' }, { id: 'guide', label: '分步装拆' }, { id: 'build', label: '亲手拼装' }];
+  const highlight = (ids?: string[]) => setRowHighlight(ids ?? []);
+  const highlightProps = (ids?: string[]) => ({
+    'data-highlighted': ids?.some((id) => rowHighlight.includes(id) || id === hoveredPartId),
+    onPointerEnter: () => highlight(ids), onPointerLeave: () => highlight(),
+    onFocus: () => highlight(ids), onBlur: () => highlight(),
+  });
+  const paperModeProps = { mode, highlightedPartIds: rowHighlight, guidePaused, guideSlowMotion, overlayCallbackRef };
+  const checkedCount = prep?.checklist.filter((item) => checked[item.id] === 'checked').length ?? 0;
 
   return (
-    <div className="studio-shell">
-      <FurnitureViewport
-        model={model}
-        variant="workbench"
-        mode={mode}
-        visualStyle="matte-wood"
-        xray={xray}
-        explode={explode}
-        selectedPartId={selectedPartId}
-        onSelectPart={(id) => {
-          setSelectedPartId(id);
-          if (id) soundEngine.playWoodSnap();
-        }}
-        onHoverPart={setHoveredPartId}
-        guideStepIndex={guideStepIndex}
-        guideDirection={guideDirection}
-        guideReplayToken={guideReplayToken}
-        builtPartIds={builtPartIds}
-        activeBuildTaskIndex={activeBuildTaskIndex}
-        buildRotationOffset={buildRotationOffset}
-        buildShowHints={buildShowHints}
-        buildTightenProgress={interactionProgress}
-        buildMalletHitToken={malletHitToken}
-        buildSnapFeedbackToken={buildSnapToken}
-        buildErrorShakeToken={buildShakeToken}
-        onClickGhostSlot={handlePlaceBuildPart}
-        onClickActivePart={handleClickActive3DPart}
-        resetCameraToken={resetCameraToken}
-        wobbleTestToken={wobbleTestToken}
-      />
-
-      {/* Unified Game Top HUD */}
-      <header className="top-bar">
-        <div className="top-left-cluster">
-          <button
-            type="button"
-            className="g-btn back-home-keycap"
-            onClick={() => {
-              soundEngine.playUiPress();
-              onBackHome();
-            }}
-            title="返回图鉴货架"
-            aria-label="返回货架"
-          >
-            <ArrowLeft size={16} />
-            <span className="back-text">货架</span>
-          </button>
-
-          <div className="brand-plate-wrap">
-            <button
-              type="button"
-              className="g-plate clickable"
-              onClick={() => {
-                setSwitcherOpen((v) => !v);
-                soundEngine.playUiPress();
-              }}
-              aria-expanded={switcherOpen}
-              title="切换其他 3D 家具"
-            >
-              <div className="g-plate-emblem">
-                <PartIcon kind={getIconForFurniture(model.meta.id)} size={22} />
-              </div>
-              <div className="brand-meta">
-                <div className="brand-row">
-                  <span className="brand-name">{model.meta.series}</span>
-                  <span className="brand-cn">{model.meta.cnName}</span>
-                  {(isCompleted || isBuildComplete) && (
-                    <span className="plaque-done-tag compact">
-                      <Check size={10} strokeWidth={3} />
-                    </span>
-                  )}
-                </div>
-                <div className="brand-spec">
-                  {model.meta.articleNumber} · {model.meta.dimensions}
-                </div>
-              </div>
+    <div className="studio-shell paper-studio">
+      <header className="paper-topbar">
+        <div className="paper-identity">
+          <button type="button" className="paper-button" aria-label="货架" onClick={onBackHome}><ArrowLeft size={15} /><span>货架</span></button>
+          <div className="paper-switcher">
+            <button className="paper-model" aria-expanded={switcherOpen} onClick={() => setSwitcherOpen(!switcherOpen)}
+              onKeyDown={(event) => { if (event.key === 'Escape') setSwitcherOpen(false); }}>
+              <span className="paper-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+                  <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zm0 9 8-4.5M12 12 4 7.5m8 4.5v9" />
+                </svg>
+              </span>
+              <span><strong>{model.meta.series}</strong><small>{model.meta.cnName} · {model.meta.dimensions}</small></span>
+              <ChevronRight size={14} />
             </button>
-
-            {switcherOpen && (
-              <div className="model-dropdown game-panel" role="menu">
-                <div className="dropdown-head">热门经典快切</div>
-                {allModels.map((m) => (
-                  <button
-                    key={m.meta.id}
-                    type="button"
-                    role="menuitem"
-                    className={`dropdown-item ${m.meta.id === model.meta.id ? 'active' : ''}`}
-                    onClick={() => {
-                      soundEngine.playItemDrop();
-                      onSelectModel(m.meta.id);
-                    }}
-                  >
-                    <span className="dropdown-icon">
-                      <PartIcon kind={getIconForFurniture(m.meta.id)} size={20} />
-                    </span>
-                    <span className="dropdown-info">
-                      <span className="dropdown-title">
-                        {m.meta.series} {m.meta.cnName}
-                      </span>
-                      <span className="dropdown-meta">
-                        {m.meta.articleNumber} · {m.meta.dimensions}
-                      </span>
-                    </span>
-                    {m.meta.id === model.meta.id && <Check size={14} />}
-                  </button>
-                ))}
-              </div>
-            )}
+            {switcherOpen && <div className="paper-dropdown" onKeyDown={(event) => { if (event.key === 'Escape') setSwitcherOpen(false); }}>
+              {allModels.map((candidate) => (
+                <button key={candidate.meta.id} onClick={() => { setSwitcherOpen(false); onSelectModel(candidate.meta.id); }}
+                  aria-current={candidate.meta.id === model.meta.id ? 'true' : undefined}>
+                  <PartIcon kind={getIconForFurniture(candidate.meta.category)} size={24} />
+                  <strong>{candidate.meta.series}</strong><span>{candidate.meta.cnName}</span>
+                </button>
+              ))}
+            </div>}
           </div>
         </div>
 
-        <div className="stage-hud-right" role="toolbar" aria-label="工坊工具">
-          <button
-            type="button"
-            className={`g-btn g-btn-icon ${xray ? 'g-btn-blue' : ''}`}
-            onClick={() => {
-              setXray((v) => !v);
-              soundEngine.playUiPress();
-            }}
-            title="透视内部木销与螺孔"
-            aria-label="透视"
-          >
-            <Scan size={16} />
-          </button>
+        <nav className="paper-modes" aria-label="工作台阶段">
+          {modeTabs.map((tab) => <button key={tab.id} aria-current={mode === tab.id ? 'step' : undefined}
+            onClick={() => switchMode(tab.id)}>{tab.label}
+            {tab.id === 'guide' && mode === 'guide' && <small>{guideStepIndex + 1}/{model.steps.length}</small>}
+          </button>)}
+        </nav>
 
-          <button
-            type="button"
-            className="g-btn g-btn-icon"
-            onClick={handleWobbleTest}
-            title="摇一摇试稳"
-            aria-label="摇一摇试稳"
-          >
-            <Sparkles size={16} />
-          </button>
-
-          <button
-            type="button"
-            className="g-btn g-btn-icon"
-            onClick={() => {
-              setResetCameraToken((n) => n + 1);
-              soundEngine.playUiPress();
-            }}
-            title="视角回正"
-            aria-label="视角回正"
-          >
-            <RotateCcw size={16} />
-          </button>
-
-          <button
-            type="button"
-            className="g-btn g-btn-icon"
-            onClick={onToggleSound}
-            title={soundOn ? '关闭音效' : '开启音效'}
-            aria-label={soundOn ? '关闭音效' : '开启音效'}
-          >
-            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
+        <div className="paper-toolbar" role="toolbar" aria-label="视图与声音">
+          <div className="paper-segment" aria-label="画风">
+            <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>图纸</button>
+            <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>实木</button>
+          </div>
+          <button className="paper-button icon" title="透视" aria-label="透视" aria-pressed={xray} onClick={() => setXray(!xray)}><Scan size={15} /></button>
+          {(mode === 'inspect' || (mode === 'build' && isBuildComplete)) && <button className="paper-button icon" title="摇一摇试稳" aria-label="摇一摇试稳" onClick={handleWobbleTest}><Sparkles size={15} /></button>}
+          <button className="paper-button icon" title="视角回正" aria-label="视角回正" onClick={() => setResetCameraToken((n) => n + 1)}><RotateCcw size={15} /></button>
+          <button className="paper-button icon" title="音效" aria-label="音效" aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
         </div>
       </header>
 
-      {/* Tactile Hover Part Pill */}
-      <div className={`hover-chip game-panel ${hoveredPart ? 'visible' : ''}`}>
-        {hoveredPart && (
-          <PartIcon kind={getIconForPartId(hoveredPart.id, hoveredPart.iconKind)} size={20} />
-        )}
-        <span className="hover-name">{hoveredPart?.name ?? ''}</span>
-        {hoveredPart?.ikeaCode && <span className="g-pill-yellow sm">{hoveredPart.ikeaCode}</span>}
-      </div>
-
-      {/* Inspect Mode: Sculpted Part Inspection Card */}
-      {mode === 'inspect' && selectedPart && (
-        <aside className="manual-sheet compact-mobile-sheet game-panel" aria-label="零件详情">
-          <div className="sheet-section">
-            <div className="sheet-top-row">
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <div className="part-diagram-box">
-                  <PartIcon
-                    kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)}
-                    size={32}
-                  />
-                </div>
-                <div>
-                  <div className="sheet-title">{selectedPart.name}</div>
-                  <div className="sheet-sub">
-                    {selectedPart.enName}
-                    {selectedPart.ikeaCode ? ` · ${selectedPart.ikeaCode}` : ''}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="g-btn g-btn-icon g-btn-sm"
-                onClick={() => {
-                  setSelectedPartId(null);
-                  soundEngine.playUiPress();
-                }}
-                aria-label="关闭"
-              >
-                <X size={14} />
-              </button>
-            </div>
+      <div className="paper-layout">
+        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} aria-label="家具三维舞台">
+          <div className="paper-viewport" ref={viewportRef}>
+            <FurnitureViewport model={model} variant="workbench" visualStyle={visualStyle} {...paperModeProps}
+              xray={xray} explode={explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
+              onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
+              guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
+              buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
+              buildMalletHitToken={malletHitToken} buildSnapFeedbackToken={buildSnapToken} buildErrorShakeToken={buildShakeToken}
+              onClickGhostSlot={handlePlaceBuildPart} onClickActivePart={handleClickActive3DPart}
+              resetCameraToken={resetCameraToken} wobbleTestToken={wobbleTestToken} />
           </div>
+          {(mode === 'guide' || (mode === 'build' && !isBuildComplete)) && <div className="paper-stage-step">
+            <strong>{mode === 'guide' ? guideStepIndex + 1 : builtTaskCount + 1}</strong>
+            {stageStep?.hardwareBadge && <span className="paper-hardware" title={stageStep.hardwareBadge.label}>
+              <PartIcon kind={getIconForPartId('', stageStep.hardwareBadge.iconKind)} size={25} />{stageStep.hardwareBadge.count}×
+            </span>}
+          </div>}
 
-          <div className="sheet-section">
-            <div className="game-stat-tiles">
-              <div className="game-stat-tile">
-                <div className="spec-label">尺寸</div>
-                <div className="spec-value">{selectedPart.dimensions}</div>
-              </div>
-              <div className="game-stat-tile">
-                <div className="spec-label">材质</div>
-                <div className="spec-value">{selectedPart.material}</div>
-              </div>
+          {loupe && <>
+            <svg className="stage-leader-svg" aria-hidden="true">
+              <g ref={leaderRef} style={{ visibility: 'hidden' }} fill="none" stroke="#161614" strokeWidth={1.2}>
+                <path ref={leaderLine} /><circle ref={leaderDot} r={3} fill="white" />
+              </g>
+            </svg>
+            <ManualLoupe loupe={loupe} visualStyle={visualStyle} />
+          </>}
+
+          {callouts.map((callout) => <button key={callout.id} className="paper-callout"
+            ref={(element) => { if (element) calloutElements.current.set(callout.id, element); else calloutElements.current.delete(callout.id); }}
+            {...highlightProps(callout.partIds)} onClick={() => {
+              if (mode === 'inspect') setSelectedPartId(callout.partIds?.[0] ?? null);
+              if (callout.partIds) {
+                highlight(callout.partIds);
+                const targetId = callout.partIds[0];
+                const row = Array.from(stageRef.current?.parentElement?.querySelectorAll<HTMLElement>('[data-manual-parts]') ?? []).find((el) =>
+                  el.dataset.manualParts?.split(' ').includes(targetId));
+                row?.scrollIntoView({ block: 'nearest' });
+              }
+            }}>
+            {callout.text}{callout.sub && <small>{callout.sub}</small>}
+          </button>)}
+
+          <div className="paper-stage-bottom">
+            <div className="paper-micro-controls">
+              {mode === 'guide' && <>
+                <button className="paper-button" onClick={() => { setGuidePaused(false); setGuideReplayToken((n) => n + 1); }}><RotateCcw size={13} />重播</button>
+                <button className="paper-button" aria-pressed={guidePaused} onClick={() => setGuidePaused(!guidePaused)}>{guidePaused ? <Play size={13} /> : <Pause size={13} />}{guidePaused ? '继续' : '暂停'}</button>
+                <button className="paper-button" aria-pressed={guideSlowMotion} onClick={() => setGuideSlowMotion(!guideSlowMotion)}>慢放</button>
+              </>}
+              {mode === 'inspect' && <>
+                <ScaleSlider label="拆散" value={explode} onChange={setExplode} />
+                <button className="paper-button" onClick={() => setExplode(explode ? 0 : 1)}>{explode ? '合拢' : '展开'}</button>
+              </>}
+              {mode === 'build' && !isBuildComplete && <button className="paper-button" aria-pressed={buildShowHints} onClick={() => setBuildShowHints(!buildShowHints)}>{buildShowHints ? '隐去虚影' : '显示虚影'}</button>}
             </div>
+            <span className="paper-stage-hint">{mode === 'unpack' ? '平铺对照盒内板件' : '拖动旋转视角'}</span>
           </div>
+        </section>
 
-          <div className="sheet-section" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="note-callout warn">
-              <div className="note-title">拼装巧思</div>
-              <div>{selectedPart.tip}</div>
-            </div>
-            <div className="note-callout accent">
-              <div className="note-title">搬家拆解</div>
-              <div>{selectedPart.disassembleTip}</div>
-            </div>
-          </div>
-        </aside>
-      )}
+        <aside className="paper-dock" aria-label="装配手册">
+          {(mode === 'guide' || mode === 'build') && <div className="paper-progress" role="progressbar" aria-label="装配进度" aria-valuemax={100}
+            aria-valuenow={Math.round(mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100)}>
+            <span style={{ width: `${mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100}%` }} />
+          </div>}
+          <div className="paper-dock-body" key={mode}>
+            {mode === 'unpack' && prep && <>
+              <div className="paper-segment paper-prep-tabs">
+                <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>工具准备</button>
+                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>核对零件 <small>{prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0)} 板 · {prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0)} 五金</small></button>
+              </div>
+              {prepTab === 'tools' ? <>
+                <h1>准备工作</h1>
+                <dl className="paper-specs"><div><dt>工作空间</dt><dd>{prep.floorSpace}</dd></div><div><dt>建议人数</dt><dd>{prep.people}</dd></div></dl>
+                <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
+                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small>{tool.required ? '必备' : '可选'}</small><ChevronRight size={14} /></summary>
+                  <p><strong>没有怎么办？</strong> {tool.workaround}</p>
+                </details>)}</div>
+              </> : <>
+                <div className="paper-meta"><span>已核对 {checkedCount}/{prep.checklist.length} 类</span><span>点击标记核对或缺失</span></div>
+                {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
+                  <h2>{hardware ? '五金' : '板材'}</h2>
+                  <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
+                    <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
+                      <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
+                        onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
+                        <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={27} />
+                        {item.code && <span className="paper-letter">{item.code}</span>}
+                        <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
+                        <b>{item.qty}×</b>
+                        {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
+                      </button>
+                      <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
+                        onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
+                        {checked[item.id] === 'missing' ? '已标缺失' : '标缺失'}
+                      </button>
+                    </div>
+                  ))}</div>
+                </section>)}
+                {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
+              </>}
+            </>}
 
-      {/* Guide Mode Sheet */}
-      {mode === 'guide' && currentGuideStep && (
-        <aside className="manual-sheet compact-mobile-sheet game-panel" aria-label="分步说明书">
-          <div className="sheet-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="segmented-bar" role="tablist" aria-label="拆装方向">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={guideDirection === 'assemble'}
-                className={`seg-btn ${guideDirection === 'assemble' ? 'active' : ''}`}
-                onClick={() => {
-                  setGuideDirection('assemble');
-                  setGuideStepIndex(0);
-                  setGuideReplayToken((n) => n + 1);
-                  soundEngine.playUiPress();
-                }}
-              >
-                正序组装
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={guideDirection === 'disassemble'}
-                className={`seg-btn ${guideDirection === 'disassemble' ? 'active' : ''}`}
-                onClick={() => {
-                  setGuideDirection('disassemble');
-                  setGuideStepIndex(0);
-                  setGuideReplayToken((n) => n + 1);
-                  soundEngine.playUiPress();
-                }}
-              >
-                搬家拆解
-              </button>
-            </div>
-
-            <div className="sheet-top-row">
-              <div>
-                <div className="sheet-eyebrow">
-                  STEP {String(guideStepIndex + 1).padStart(2, '0')} /{' '}
-                  {String(model.steps.length).padStart(2, '0')}
-                </div>
-                <div className="sheet-title">
-                  {guideDirection === 'assemble'
-                    ? currentGuideStep.title
-                    : currentGuideStep.disassembleTitle}
+            {mode === 'guide' && guide && <>
+              <div className="paper-meta">
+                <span>第 {guideStepIndex + 1} / {model.steps.length} 步 {guide.estimatedMinutesLeft != null && assemble && <small>· 约剩 {guide.estimatedMinutesLeft} 分钟</small>}</span>
+                <div className="paper-segment">
+                  <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>组装</button>
+                  <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>拆解</button>
                 </div>
               </div>
-              <div className="part-diagram-box">
-                <PartIcon
-                  kind={getIconForPartId(
-                    currentGuideStep.partIds[0],
-                    partMap[currentGuideStep.partIds[0]]?.iconKind,
-                  )}
-                  size={30}
-                />
-              </div>
-            </div>
-
-            <p className="step-body">
-              {guideDirection === 'assemble'
-                ? currentGuideStep.description
-                : currentGuideStep.disassembleDescription}
-            </p>
-
-            <div className="hardware-strip">
-              <PartIcon
-                kind={
-                  currentGuideStep.usesAllenKey
-                    ? 'allen-key'
-                    : getIconForPartId(
-                        currentGuideStep.partIds[0],
-                        partMap[currentGuideStep.partIds[0]]?.iconKind,
-                      )
-                }
-                size={20}
-              />
-              <span>{currentGuideStep.hardwareSummary}</span>
-            </div>
-
-            <div className="note-callout warn">
-              <div className="note-title">小提醒</div>
-              <div>{currentGuideStep.tip}</div>
-            </div>
-          </div>
-
-          <div className="sheet-section">
-            <div className="action-row">
-              <button
-                type="button"
-                className="g-btn g-btn-icon"
-                disabled={guideStepIndex === 0}
-                onClick={() => handleGuideStepChange(guideStepIndex - 1)}
-                aria-label="上一步"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                className="g-btn"
-                onClick={() => {
-                  setGuideReplayToken((n) => n + 1);
-                  soundEngine.playUiPress();
-                }}
-              >
-                <RotateCcw size={13} />
-                <span>重播</span>
-              </button>
-              <button
-                type="button"
-                className="g-btn g-btn-blue grow"
-                disabled={guideStepIndex === model.steps.length - 1}
-                onClick={() => handleGuideStepChange(guideStepIndex + 1)}
-              >
-                <span>下一步</span>
-                <ChevronRight size={15} />
-              </button>
-            </div>
-          </div>
-        </aside>
-      )}
-
-      {/* Build Mode: Mobile Compact Top Banner */}
-      {mode === 'build' && (
-        <div className="mobile-top-banner game-panel">
-          <div className="game-progress-track">
-            <div
-              className="game-progress-fill"
-              style={{ width: `${(builtTaskCount / Math.max(1, model.buildTasks.length)) * 100}%` }}
-            />
-          </div>
-          <div className="mobile-banner-row">
-            <div className="mobile-banner-left">
-              <div className="mobile-banner-icon">
-                <PartIcon
-                  kind={
-                    isBuildComplete || !activeBuildTask
-                      ? getIconForFurniture(model.meta.id)
-                      : getIconForPartId(
-                          activeBuildTask.primaryPartId,
-                          activePrimarySpec?.iconKind,
-                        )
-                  }
-                  size={22}
-                />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mobile-banner-title">
-                  {isBuildComplete ? `${model.meta.series} 拼装完工` : activeBuildTask?.label}
-                </div>
-                <div className="mobile-banner-sub">{mobileSubtitle}</div>
-              </div>
-            </div>
-            <button type="button" className="g-btn g-btn-sm" onClick={handleResetBuild}>
-              重来
-            </button>
-          </div>
-          {buildFeedback && <div className="mobile-banner-feedback">{buildFeedback}</div>}
-        </div>
-      )}
-
-      {/* Build Mode: Desktop Game Mission Card */}
-      {mode === 'build' && (
-        <aside className="manual-sheet desktop-only-build game-panel" aria-label="亲手拼装">
-          <div className="game-progress-track">
-            <div
-              className="game-progress-fill"
-              style={{ width: `${(builtTaskCount / Math.max(1, model.buildTasks.length)) * 100}%` }}
-            />
-          </div>
-
-          <div className="sheet-section">
-            <div className="sheet-top-row">
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <div className="part-diagram-box">
-                  <PartIcon
-                    kind={
-                      isBuildComplete || !activeBuildTask
-                        ? getIconForFurniture(model.meta.id)
-                        : getIconForPartId(
-                            activeBuildTask.primaryPartId,
-                            activePrimarySpec?.iconKind,
-                          )
+              <h1>{guideTitle}</h1>
+              {distinct(guideDescription, guideTitle) && <p className="paper-description">{guideDescription}</p>}
+              {distinct(guideTip, guideTitle, guideDescription) && <p className="paper-caution"><CautionIcon size={16} /><span>{guideTip}</span></p>}
+              <section className="paper-block">
+                <h2>本步所需</h2>
+                <div className="paper-rules">
+                  {guide.needItems?.length ? guide.needItems.map((need, i) => (
+                    <button className="paper-part-row" key={i} {...highlightProps(need.highlightPartIds)} data-manual-parts={need.highlightPartIds?.join(' ')}
+                      onClick={() => highlight(need.highlightPartIds)}>
+                      <PartIcon kind={getIconForPartId('', need.iconKind)} size={27} />
+                      {need.code && <span className="paper-letter">{need.code}</span>}
+                      <span className="paper-row-label"><strong>{need.name}</strong>{need.spec && <small>{need.spec}</small>}</span>
+                      {need.qty && <b>{/^\d+$/.test(need.qty) ? `${need.qty}×` : need.qty}</b>}
+                    </button>
+                  )) : guide.hardwareSummary.split('·').map((line) => line.trim()).filter(Boolean).reduce<Array<{ label: string; qty?: string }>>((acc, token) => {
+                    if (/^\d+\s*[件枚颗只把套个×xX]$/.test(token) && acc.length > 0 && !acc[acc.length - 1].qty) {
+                      acc[acc.length - 1].qty = token;
+                    } else {
+                      const match = token.match(/^(.+?)\s*[×xX]\s*(\d+\S*)$/);
+                      if (match) acc.push({ label: match[1].trim(), qty: `${match[2]}×` });
+                      else acc.push({ label: token });
                     }
-                    size={32}
-                  />
+                    return acc;
+                  }, []).map((row, i) => (
+                    <div className="paper-part-row" key={i}>
+                      <span className="paper-row-label"><strong>{row.label}</strong></span>
+                      {row.qty && <b>{row.qty}</b>}
+                    </div>
+                  ))}
                 </div>
-                <div>
-                  <div className="sheet-eyebrow">
-                    {isBuildComplete
-                      ? 'DONE · 已收入图鉴'
-                      : `PART ${String(builtTaskCount + 1).padStart(2, '0')} / ${String(
-                          model.buildTasks.length,
-                        ).padStart(2, '0')}`}
-                  </div>
-                  <div className="sheet-title">
-                    {isBuildComplete ? `${model.meta.series} 拼装完工` : activeBuildTask?.label}
-                  </div>
-                </div>
+              </section>
+              {nextStep && <button className="paper-upnext" onClick={() => handleGuideStepChange(guideStepIndex + 1)}>
+                <span><small>下一步 · {guideStepIndex + 2}</small><strong>{assemble ? nextStep.title : nextStep.disassembleTitle}</strong></span><ArrowRight size={16} />
+              </button>}
+              <nav className="paper-steps" aria-label="跳到步骤">
+                {model.steps.map((step, i) => <button key={step.index} aria-current={i === guideStepIndex ? 'step' : undefined}
+                  aria-label={`第 ${i + 1} 步`} onClick={() => handleGuideStepChange(i)}>{i + 1}</button>)}
+              </nav>
+            </>}
+
+            {mode === 'build' && <>
+              <div className="paper-meta"><span>{isBuildComplete ? '拼装完成' : `步骤 ${builtTaskCount + 1} / ${model.buildTasks.length}`}</span>
+                <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />重来</button></div>
+              {isBuildComplete ? <>
+                <span className="paper-check large"><Check size={24} /></span>
+                <h1>{model.meta.series} 已拼装完成</h1><p className="paper-description">完工记录已收入货架。可以摇一摇，检查最后的连接。</p>
+              </> : <>
+                <h1>{activeBuildTask?.label}</h1>{renderStatusBadge()}
+                {distinct(activeBuildTask?.sublabel, activeBuildTask?.label) && <p className="paper-description">{activeBuildTask?.sublabel}</p>}
+                {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{buildFeedback}</span></p>}
+              </>}
+              <section className="paper-block"><h2>装配清单</h2><div className="paper-rules">
+                {model.buildTasks.map((task, index) => <button key={task.id} type="button" className="paper-part-row"
+                  ref={index === activeBuildTaskIndex ? activeTrayRef : undefined}
+                  aria-current={index === activeBuildTaskIndex ? 'step' : undefined} {...highlightProps(task.partIds)}
+                  onClick={() => highlight(task.partIds)}>
+                  <PartIcon kind={getIconForPartId(task.primaryPartId, partMap[task.primaryPartId]?.iconKind)} />
+                  <span className="paper-row-label">{task.label}</span>
+                  {index < builtTaskCount ? <span className="paper-check"><Check size={12} /></span> : <small>{index + 1}</small>}
+                </button>)}
+              </div></section>
+            </>}
+
+            {mode === 'inspect' && (selectedPart ? <>
+              <div className="paper-meta"><span>零件详情</span><button className="paper-button icon" aria-label="关闭零件详情" onClick={() => setSelectedPartId(null)}><X size={16} /></button></div>
+              <PartIcon kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)} size={58} />
+              <h1>{selectedPart.name}</h1><p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
+              <dl className="paper-specs"><div><dt>尺寸</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>材质</dt><dd>{selectedPart.material}</dd></div></dl>
+              <div className="paper-two-notes">
+                {selectedPart.tip && <section><h2>拼装要点</h2><p>{selectedPart.tip}</p></section>}
+                {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>拆解要点</h2><p>{selectedPart.disassembleTip}</p></section>}
               </div>
-              <button type="button" className="g-btn g-btn-sm" onClick={handleResetBuild}>
-                重来
+            </> : <>
+              <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
+              <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
+              <dl className="paper-specs"><div><dt>尺寸</dt><dd>{model.meta.dimensions}</dd></div><div><dt>材质</dt><dd>{model.meta.materialSummary}</dd></div>
+                <div><dt>零件</dt><dd>{model.parts.filter((part) => part.category !== 'hardware').length} 板件及主体 · {model.meta.hardwareCount} 五金</dd></div></dl>
+              <section className="paper-block"><h2>零件索引</h2><div className="paper-rules">{model.parts.map((part) => (
+                <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
+                  onClick={() => setSelectedPartId(part.id)}>
+                  <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
+                  <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
+                  <ChevronRight size={14} />
+                </button>
+              ))}</div></section>
+            </>)}
+          </div>
+
+          <footer className="paper-dock-footer">
+            {mode === 'unpack' && (prepTab === 'tools' ?
+              <button className="paper-button primary" onClick={() => setPrepTab('parts')}>工具已备齐，核对零件 <ArrowRight size={16} /></button> :
+              <><button className="paper-button" onClick={() => switchMode('build')}>直接亲手拼装</button>
+                <button className="paper-button primary" onClick={() => switchMode('guide')}>清点完毕，开始分步装拆 <ArrowRight size={16} /></button></>)}
+            {mode === 'guide' && <>
+              <button className="paper-button" disabled={guideStepIndex === 0} onClick={() => handleGuideStepChange(guideStepIndex - 1)}><ArrowLeft size={15} />上一步</button>
+              <button className="paper-button primary" onClick={() => nextStep ? handleGuideStepChange(guideStepIndex + 1) : switchMode('build')}>
+                <span className="paper-check"><Check size={12} /></span>{nextStep ? '完成，下一步' : '去亲手拼装'}<ArrowRight size={16} />
               </button>
-            </div>
-          </div>
-
-          {!isBuildComplete && activeBuildTask && activePrimarySpec ? (
-            <>
-              <div className="sheet-section" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-                <div className="status-row">
-                  {renderStatusBadge()}
-
-                  <button
-                    type="button"
-                    className="text-action"
-                    onClick={() => {
-                      setBuildShowHints((v) => !v);
-                      soundEngine.playUiPress();
-                    }}
-                  >
-                    <Eye size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
-                    {buildShowHints ? '隐去虚影' : '显示虚影'}
-                  </button>
-                </div>
-
-                <p className="step-body">{activePrimarySpec.tip}</p>
-
-                {buildFeedback && (
-                  <div className="note-callout warn">
-                    <div>{buildFeedback}</div>
-                  </div>
-                )}
-              </div>
-
-              <div className="sheet-section">
-                <div className="action-row">{renderPrimaryInteractionControl(false)}</div>
-              </div>
-            </>
-          ) : (
-            <div className="sheet-section" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-              <div className="note-callout success">
-                <div className="note-title">严丝合缝，已盖章收藏</div>
-                <div>
-                  {model.meta.partCount} 件板材与 {model.meta.hardwareCount} 枚五金已全部锁牢。摇一摇试稳，或回货架再开一箱！
-                </div>
-              </div>
-              <div className="action-row">
-                <button type="button" className="g-btn g-btn-green grow" onClick={handleWobbleTest}>
-                  <Sparkles size={14} />
-                  <span>摇一摇试稳</span>
-                </button>
-                <button
-                  type="button"
-                  className="g-btn g-btn-yellow"
-                  onClick={() => {
-                    soundEngine.playUiPress();
-                    onBackHome();
-                  }}
-                >
-                  再挑一件
-                </button>
-              </div>
-            </div>
-          )}
+            </>}
+            {mode === 'build' && (isBuildComplete ? <>
+              <button className="paper-button" onClick={handleWobbleTest}>摇一摇试稳</button>
+              <button className="paper-button primary" onClick={onBackHome}>回货架再选一件 <ArrowRight size={15} /></button>
+            </> : renderPrimaryInteractionControl())}
+            {mode === 'inspect' && <>
+              {prep && <button className="paper-button" onClick={() => switchMode('unpack')}>开箱</button>}
+              <button className="paper-button" onClick={() => switchMode('guide')}>分步装拆</button>
+              <button className="paper-button primary" onClick={() => switchMode('build')}>亲手拼装 <ArrowRight size={15} /></button>
+            </>}
+          </footer>
         </aside>
-      )}
-
-      {/* Bottom Game Dock */}
-      <div className="bottom-dock">
-        {mode === 'inspect' && (
-          <div className="sub-dock game-panel">
-            <ScaleSlider value={explode} onChange={setExplode} label="拆散" />
-            <button
-              type="button"
-              className={`g-btn g-btn-sm ${explode > 0.5 ? 'g-btn-blue' : ''}`}
-              onClick={() => {
-                setExplode((v) => (v > 0.5 ? 0 : 0.85));
-                soundEngine.playUiPress();
-              }}
-            >
-              {explode > 0.5 ? '合拢' : '全展开'}
-            </button>
-          </div>
-        )}
-
-        {mode === 'guide' && (
-          <div className="sub-dock game-panel">
-            <div className="step-dots" role="navigation" aria-label="步骤切换">
-              {model.steps.map((s, idx) => {
-                const isDone = idx < guideStepIndex;
-                const isActive = idx === guideStepIndex;
-                return (
-                  <button
-                    key={s.index}
-                    type="button"
-                    className={`step-dot ${isActive ? 'active' : isDone ? 'done' : ''}`}
-                    onClick={() => handleGuideStepChange(idx)}
-                  >
-                    {idx + 1}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {mode === 'build' && (
-          <div className="build-tray game-panel" aria-label="零件托盘">
-            {model.buildTasks.map((task, idx) => {
-              const isDone = idx < builtTaskCount;
-              const isActive = idx === builtTaskCount;
-              const isLocked = idx > builtTaskCount;
-              const pSpec = partMap[task.primaryPartId];
-              return (
-                <button
-                  key={task.id}
-                  ref={isActive ? activeTrayRef : undefined}
-                  type="button"
-                  disabled={isDone || isLocked}
-                  className={`tray-card ${
-                    isActive ? 'active' : isDone ? 'done' : 'locked'
-                  }`}
-                  onClick={() => {
-                    if (!isActive) return;
-                    if (activeInteraction === 'tap-hammer') handleMalletTap();
-                    else if (activeInteraction === 'slide-track') triggerSmoothSlideCommit();
-                    else if (activeInteraction === 'screw' || activeInteraction === 'cam-lock') {
-                      commitCurrentBuildTask(false);
-                    } else handlePlaceBuildPart();
-                  }}
-                >
-                  <div className="tray-icon-wrap">
-                    {isDone ? (
-                      <Check size={15} strokeWidth={2.6} />
-                    ) : (
-                      <PartIcon
-                        kind={getIconForPartId(task.primaryPartId, pSpec?.iconKind)}
-                        size={24}
-                      />
-                    )}
-                  </div>
-                  <div>
-                    <div className="tray-title">{task.label}</div>
-                    <div className="tray-meta">{task.sublabel}</div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {mode === 'build' && (
-          <div className="mobile-thumb-bar">
-            {!isBuildComplete && activeBuildTask ? (
-              renderPrimaryInteractionControl(true)
-            ) : (
-              <>
-                <button type="button" className="g-btn g-btn-green grow" onClick={handleWobbleTest}>
-                  <Sparkles size={15} />
-                  <span>摇一摇试稳</span>
-                </button>
-                <button type="button" className="g-btn g-btn-yellow" onClick={onBackHome}>
-                  再挑一件
-                </button>
-              </>
-            )}
-          </div>
-        )}
-
-        <nav className="mode-switcher" aria-label="模式切换">
-          <button
-            type="button"
-            className={`mode-btn ${mode === 'inspect' ? 'active' : ''}`}
-            onClick={() => switchMode('inspect')}
-          >
-            <Layers size={14} />
-            <span>探索</span>
-          </button>
-          <button
-            type="button"
-            className={`mode-btn ${mode === 'guide' ? 'active' : ''}`}
-            onClick={() => switchMode('guide')}
-          >
-            <Wrench size={14} />
-            <span>分步装拆</span>
-          </button>
-          <button
-            type="button"
-            className={`mode-btn ${mode === 'build' ? 'active' : ''}`}
-            onClick={() => switchMode('build')}
-          >
-            <Hammer size={14} />
-            <span>亲手拼装</span>
-          </button>
-        </nav>
       </div>
     </div>
   );

@@ -29,7 +29,19 @@ export type PartIconKind =
   | 'bolt'
   | 'dowel'
   | 'foot'
-  | 'allen-key';
+  | 'allen-key'
+  | 'panel-wide'
+  | 'panel-tall'
+  | 'plinth'
+  | 'cam-bolt'
+  | 'cam-lock'
+  | 'nail'
+  | 'shelf-pin'
+  | 'wall-bracket'
+  | 'washer'
+  | 'hammer'
+  | 'screwdriver'
+  | 'spirit-level';
 
 interface PartIconProps {
   kind: PartIconKind;
@@ -55,6 +67,30 @@ export const PartIcon: React.FC<PartIconProps> = ({ kind, size = 28, className }
   };
 
   switch (kind) {
+    case 'panel-wide':
+      return <svg {...common}><path d="M3 14l24-5 6 4-24 6z M3 14v5l6 4 24-6v-4 M9 19v4" /></svg>;
+    case 'panel-tall':
+      return <svg {...common}><path d="M12 5l12-2 4 3v24l-12 3-4-3z M16 8l12-2 M16 8v25 M12 5l4 3" /></svg>;
+    case 'plinth':
+      return <svg {...common}><path d="M4 15l24-5 4 4-24 5z M4 15v7l4 4 24-5v-7 M8 19v7" /></svg>;
+    case 'cam-bolt':
+      return <svg {...common}><path d="M14 7h8v5h-8z M16 12v13l2 4 2-4V12 M15 16l6 2m-6 2 6 2m-6 2 5 2" /></svg>;
+    case 'cam-lock':
+      return <svg {...common}><path d="M28 16a10 10 0 1 0-20 0 10 10 0 0 0 20 0z M15 11h6v3h3v5h-3v3h-6v-3h-3v-5h3z M10 22v5c0 5 16 5 16 0v-5" /></svg>;
+    case 'nail':
+      return <svg {...common}><path d="M11 8h14 M15 8l1 18 2 5 2-5 1-18" /></svg>;
+    case 'shelf-pin':
+      return <svg {...common}><path d="M5 14h12v-3h5v4h9v7h-9v4h-5v-3H5z M9 14v9" /></svg>;
+    case 'wall-bracket':
+      return <svg {...common}><path d="M7 5h7v17h15v7H7z M9 11h3 M9 18h3 M21 24v3" /></svg>;
+    case 'washer':
+      return <svg {...common}><path d="M29 18a11 11 0 1 0-22 0 11 11 0 0 0 22 0z M23 18a5 5 0 1 0-10 0 5 5 0 0 0 10 0z" /></svg>;
+    case 'hammer':
+      return <svg {...common}><path d="M7 7h22v7H7z M15 14h6v16h-6z M24 7v7" /></svg>;
+    case 'screwdriver':
+      return <svg {...common}><path d="M14 4h8l2 4v8l-4 3v9l-2 4-2-4v-9l-4-3V8z M16 9v6m4-6v6" /></svg>;
+    case 'spirit-level':
+      return <svg {...common}><path d="M3 13h30v10H3z M11 16h14v4H11z M16 16v4m4-4v4" /></svg>;
     case 'stool':
       return (
         <svg {...common}>
@@ -363,8 +399,14 @@ export const PartIcon: React.FC<PartIconProps> = ({ kind, size = 28, className }
   }
 };
 
+const knownKinds: ReadonlySet<string> = new Set<PartIconKind>([
+  'stool', 'table', 'round-table', 'cube', 'shelf', 'bookcase', 'drawer-unit', 'cabinet', 'cart', 'armchair', 'chair', 'desk', 'frame-left', 'frame-right', 'rail-label', 'rail-hole', 'rail-pair', 'step-lower', 'step-top', 'panel', 'leg', 'back-panel', 'screw', 'double-bolt', 'bolt', 'dowel', 'foot', 'allen-key', 'panel-wide', 'panel-tall', 'plinth', 'cam-bolt', 'cam-lock', 'nail', 'shelf-pin', 'wall-bracket', 'washer', 'hammer', 'screwdriver', 'spirit-level',
+]);
+
 export function getIconForPartId(partId: string, explicitKind?: string): PartIconKind {
-  if (explicitKind) return explicitKind as PartIconKind;
+  if (explicitKind && knownKinds.has(explicitKind)) return explicitKind as PartIconKind;
+  if (partId.includes('cam-lock') || partId.includes('-cam-')) return 'cam-lock';
+  if (partId.includes('shelf-pin')) return 'shelf-pin';
   if (partId === 'side-frame-left') return 'frame-left';
   if (partId === 'side-frame-right') return 'frame-right';
   if (partId === 'lower-rear-rail') return 'rail-label';

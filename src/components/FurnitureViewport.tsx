@@ -2,10 +2,16 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
+  AppMode,
   BuildInteractionKind,
   BuiltPartObject,
   FurnitureModelDefinition,
+  GuideDirection,
+  PartPose,
   PartSpec,
+  ProjectedPoint,
+  ProjectedStageOverlay,
+  StageCallout,
   Vec3,
   VisualStyle,
 } from '../types/furniture';
@@ -16,8 +22,7 @@ import {
   stylePartObject,
 } from '../three/materials';
 
-export type AppMode = 'inspect' | 'guide' | 'build';
-export type GuideDirection = 'assemble' | 'disassemble';
+export type { AppMode, GuideDirection } from '../types/furniture';
 
 export interface FurnitureViewportProps {
   model: FurnitureModelDefinition;
@@ -28,6 +33,7 @@ export interface FurnitureViewportProps {
   xray?: boolean;
   explode?: number; // 0..1
   selectedPartId?: string | null;
+  highlightedPartIds?: string[];
   onSelectPart?: (partId: string | null) => void;
   onHoverPart?: (partId: string | null) => void;
 
@@ -35,6 +41,8 @@ export interface FurnitureViewportProps {
   guideStepIndex?: number;
   guideDirection?: GuideDirection;
   guideReplayToken?: number;
+  guidePaused?: boolean;
+  guideSlowMotion?: boolean;
 
   // Build mode props
   builtPartIds?: string[];
@@ -51,6 +59,7 @@ export interface FurnitureViewportProps {
   // Camera & test triggers
   resetCameraToken?: number;
   wobbleTestToken?: number;
+  overlayCallbackRef?: React.MutableRefObject<((overlay: ProjectedStageOverlay) => void) | null>;
 }
 
 function easeOutCubic(t: number): number {
@@ -94,6 +103,98 @@ function getShowcaseAdjustedTarget(basePos: Vec3, baseTarget: Vec3, showcase: bo
   return [baseTarget[0], Math.max(0, baseTarget[1] - dist * 0.042), baseTarget[2]];
 }
 
+const zero: Vec3 = [0, 0, 0];
+const worldUp = new THREE.Vector3(0, 1, 0);
+const flattenDepthAxis = new THREE.Vector3(1, 0, 0);
+const flattenWidthAxis = new THREE.Vector3(0, 0, 1);
+const noCallouts: StageCallout[] = [];
+
+function getGuideIndex(props: FurnitureViewportProps) {
+  const index = props.guideStepIndex ?? 0;
+  return props.guideDirection === 'disassemble' ? props.model.steps.length - 1 - index : index;
+}
+
+function layOutParts(model: FurnitureModelDefinition, objects: Map<string, BuiltPartObject>) {
+  const poses = new Map<string, PartPose>();
+  const workArea = new THREE.Box3();
+  const pieceBounds = new THREE.Box3();
+  const tiles: { part: PartSpec; rot: Vec3; bounds: THREE.Box3 }[] = [];
+  const gap = Math.max(0.035, model.meta.floorRingRadius * 0.10);
+  for (const part of model.parts) {
+    const item = objects.get(part.id);
+    if (!item || (!part.unpackPos && part.category === 'hardware')) continue;
+    const { group } = item;
+    const previousPosition = group.position.clone();
+    const previousRotation = group.quaternion.clone();
+    const parent = group.parent;
+    // Measure in stage-local space even when the outgoing guide step tilted the stage.
+    group.removeFromParent();
+    group.position.set(...zero);
+    group.rotation.set(...(part.unpackRot ?? (part.unpackPos ? zero : part.assembledRot)));
+    pieceBounds.setFromObject(group);
+    let rot = part.unpackRot ?? (part.unpackPos ? zero : part.assembledRot);
+    if (!part.unpackPos && !part.unpackRot) {
+      const { min, max } = pieceBounds;
+      const width = max.x - min.x;
+      const height = max.y - min.y;
+      const depth = max.z - min.z;
+      if (height > Math.min(width, depth)) {
+        group.rotateOnWorldAxis(width < depth ? flattenWidthAxis : flattenDepthAxis, Math.PI / 2);
+        rot = [group.rotation.x, group.rotation.y, group.rotation.z];
+        pieceBounds.setFromObject(group);
+      }
+    }
+    group.position.copy(previousPosition);
+    group.quaternion.copy(previousRotation);
+    parent?.add(group);
+
+    if (pieceBounds.isEmpty()) continue;
+    if (part.unpackPos) {
+      poses.set(part.id, { pos: part.unpackPos, rot });
+      workArea.union(pieceBounds.translate(new THREE.Vector3(...part.unpackPos)));
+    } else {
+      tiles.push({ part, rot, bounds: pieceBounds.clone() });
+    }
+  }
+
+  const columns = Math.max(1, Math.ceil(Math.sqrt(tiles.length)));
+  const columnWidths = Array.from({ length: columns }, () => 0);
+  const rowDepths = Array.from({ length: Math.ceil(tiles.length / columns) }, () => 0);
+  tiles.forEach(({ bounds }, i) => {
+    columnWidths[i % columns] = Math.max(columnWidths[i % columns], bounds.max.x - bounds.min.x);
+    const row = Math.floor(i / columns);
+    rowDepths[row] = Math.max(rowDepths[row], bounds.max.z - bounds.min.z);
+  });
+  const offsets = (sizes: number[]) => {
+    let run = 0;
+    return sizes.map((size) => {
+      const offset = run + size / 2;
+      run += size + gap;
+      return offset;
+    });
+  };
+  const xs = offsets(columnWidths);
+  const zs = offsets(rowDepths);
+  const width = columnWidths.reduce((sum, size) => sum + size, 0) + (columns - 1) * gap;
+  const depth = rowDepths.reduce((sum, size) => sum + size, 0) + Math.max(0, rowDepths.length - 1) * gap;
+  const gridX = workArea.isEmpty() ? -width / 2 : workArea.max.x + gap;
+  tiles.forEach(({ part, rot, bounds }, i) => {
+    const pos: Vec3 = [
+      gridX + xs[i % columns] - (bounds.max.x + bounds.min.x) / 2,
+      -bounds.min.y,
+      zs[Math.floor(i / columns)] - depth / 2 - (bounds.max.z + bounds.min.z) / 2,
+    ];
+    poses.set(part.id, { pos, rot });
+    workArea.union(bounds.translate(new THREE.Vector3(...pos)));
+  });
+
+  if (workArea.isEmpty()) {
+    const radius = model.meta.floorRingRadius;
+    workArea.set(new THREE.Vector3(-radius, 0, -radius), new THREE.Vector3(radius, 0, radius));
+  }
+  return { poses, workArea };
+}
+
 export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
@@ -103,8 +204,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
   const defaultCamPos = isShowcase ? props.model.meta.heroCameraPos : props.model.meta.defaultCameraPos;
   const defaultCamTarget = isShowcase ? props.model.meta.heroCameraTarget : props.model.meta.defaultCameraTarget;
 
+  const guideAnimElapsedRef = useRef(0);
   const animStateRef = useRef({
-    stepAnimStart: performance.now(),
     snapStart: 0,
     shakeStart: 0,
     malletHitStart: 0,
@@ -115,49 +216,6 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     camLerpActive: false,
     userInteractedShowcase: false,
   });
-
-  // Update camera on Guide step / direction change
-  useEffect(() => {
-    animStateRef.current.stepAnimStart = performance.now();
-    if (props.mode === 'guide') {
-      const steps = props.model.steps;
-      const idx = props.guideStepIndex ?? 0;
-      const dir = props.guideDirection ?? 'assemble';
-      const actualStepIdx = dir === 'assemble' ? idx : steps.length - 1 - idx;
-      const step = steps[actualStepIdx];
-      if (step) {
-        const pos = getResponsiveCamPos(step.cameraPos, containerRef.current);
-        animStateRef.current.camGoalPos.set(...pos);
-        animStateRef.current.camGoalTarget.set(...step.cameraTarget);
-        animStateRef.current.camLerpActive = true;
-      }
-    }
-  }, [props.model, props.mode, props.guideStepIndex, props.guideDirection, props.guideReplayToken]);
-
-  // Update camera on Build active task change
-  useEffect(() => {
-    if (props.mode === 'build') {
-      const taskIdx = props.activeBuildTaskIndex ?? null;
-      if (taskIdx === null) {
-        const pos = getResponsiveCamPos(props.model.meta.defaultCameraPos, containerRef.current);
-        animStateRef.current.camGoalPos.set(...pos);
-        animStateRef.current.camGoalTarget.set(...props.model.meta.defaultCameraTarget);
-        animStateRef.current.camLerpActive = true;
-        return;
-      }
-      const task = props.model.buildTasks[taskIdx];
-      if (task) {
-        const part = props.model.parts.find((p) => p.id === task.primaryPartId);
-        const step = part ? props.model.steps[part.stepIndex] : undefined;
-        if (step) {
-          const pos = getResponsiveCamPos(step.cameraPos, containerRef.current);
-          animStateRef.current.camGoalPos.set(...pos);
-          animStateRef.current.camGoalTarget.set(...step.cameraTarget);
-          animStateRef.current.camLerpActive = true;
-        }
-      }
-    }
-  }, [props.model, props.mode, props.activeBuildTaskIndex]);
 
   useEffect(() => {
     if ((props.buildSnapFeedbackToken ?? 0) > 0) {
@@ -176,24 +234,6 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       animStateRef.current.malletHitStart = performance.now();
     }
   }, [props.buildMalletHitToken]);
-
-  useEffect(() => {
-    if ((props.resetCameraToken ?? 0) > 0) {
-      const basePos =
-        props.variant === 'showcase'
-          ? props.model.meta.heroCameraPos
-          : props.model.meta.defaultCameraPos;
-      const baseTarget =
-        props.variant === 'showcase'
-          ? props.model.meta.heroCameraTarget
-          : props.model.meta.defaultCameraTarget;
-      const adjTarget = getShowcaseAdjustedTarget(basePos, baseTarget, props.variant === 'showcase');
-      const pos = getResponsiveCamPos(basePos, containerRef.current, adjTarget, props.variant === 'showcase');
-      animStateRef.current.camGoalPos.set(...pos);
-      animStateRef.current.camGoalTarget.set(...adjTarget);
-      animStateRef.current.camLerpActive = true;
-    }
-  }, [props.resetCameraToken, props.model, props.variant]);
 
   useEffect(() => {
     if ((props.wobbleTestToken ?? 0) > 0) {
@@ -227,7 +267,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     // Background seamlessly matches cozy sunlit studio backdrop
     const scene = new THREE.Scene();
-    scene.background = showcaseMode ? null : new THREE.Color('#F3EFE4');
+    const studioBackground = new THREE.Color('#F7F5EF');
+    const paperBackground = new THREE.Color('#FFFFFF');
+    scene.background = showcaseMode ? null : studioBackground;
 
     const camera = new THREE.PerspectiveCamera(
       35,
@@ -304,12 +346,12 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const studioMarks = new THREE.Group();
 
     const discMat = new THREE.MeshStandardMaterial({
-      color: 0xece5d4,
+      color: 0xefeae0,
       roughness: 0.92,
       metalness: 0.02,
     });
     const rimMat = new THREE.MeshStandardMaterial({
-      color: 0xd9ceb8,
+      color: 0xe7e0d3,
       roughness: 0.88,
       metalness: 0.02,
     });
@@ -321,52 +363,56 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     pedestal.castShadow = true;
     studioMarks.add(pedestal);
 
-    // Subtle inset craft groove ring + tiny IKEA blue north notch on turntable
-    const grooveGeo = new THREE.RingGeometry(r * 0.92, r * 0.945, 48);
+    const grooveGeo = new THREE.RingGeometry(r * 0.934, r * 0.943, 72);
     grooveGeo.rotateX(-Math.PI / 2);
     const grooveMat = new THREE.MeshBasicMaterial({
-      color: 0xd0c4ab,
+      color: 0xbab0a2,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.25,
       side: THREE.DoubleSide,
     });
     const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
     grooveMesh.position.y = 0.0002;
     studioMarks.add(grooveMesh);
 
-    const notchGeo = new THREE.BoxGeometry(0.024, 0.002, 0.008);
-    const notchMat = new THREE.MeshBasicMaterial({ color: 0x0058a3 });
-    const notchMesh = new THREE.Mesh(notchGeo, notchMat);
-    notchMesh.position.set(0, 0.0005, r * 0.99);
-    studioMarks.add(notchMesh);
-
     scene.add(studioMarks);
+
+    const prepOutline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
+      color: 0xb3afa5, transparent: true, opacity: 0.24, dashSize: 0.045, gapSize: 0.03,
+    }));
+    prepOutline.visible = false;
+    scene.add(prepOutline);
 
     const spawnDropStart = showcaseMode ? performance.now() : 0;
 
     // Build Furniture Parts + Ghost Parts
     const furnitureRoot = new THREE.Group();
     scene.add(furnitureRoot);
+    const assemblyPivot = new THREE.Group();
+    assemblyPivot.name = 'assemblyPivot';
+    furnitureRoot.add(assemblyPivot);
 
     const partsMap: Map<string, BuiltPartObject> = currentModel.buildParts();
     const ghostMap: Map<string, BuiltPartObject> = showcaseMode
       ? new Map()
       : currentModel.buildParts();
 
+    const ownerGroups = new WeakMap<THREE.Mesh, THREE.Group>();
     const interactiveMeshes: THREE.Mesh[] = [];
     const ghostMeshes: THREE.Mesh[] = [];
 
     partsMap.forEach((built) => {
-      furnitureRoot.add(built.group);
-      built.meshes.forEach((m) => interactiveMeshes.push(m));
+      assemblyPivot.add(built.group);
+      built.meshes.forEach((m) => { ownerGroups.set(m, built.group); interactiveMeshes.push(m); });
     });
 
     const ghostRoot = new THREE.Group();
-    furnitureRoot.add(ghostRoot);
+    assemblyPivot.add(ghostRoot);
     ghostMap.forEach((built) => {
       built.group.visible = false;
       ghostRoot.add(built.group);
       built.meshes.forEach((m) => {
+        ownerGroups.set(m, built.group);
         m.userData.isGhost = true;
         ghostMeshes.push(m);
       });
@@ -374,7 +420,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     // Exploded-View Subtle Dashed Guide Lines
     const guideLinesGroup = new THREE.Group();
-    furnitureRoot.add(guideLinesGroup);
+    assemblyPivot.add(guideLinesGroup);
     const guideLineMap = new Map<string, THREE.Line>();
     const guideLineMat = new THREE.LineDashedMaterial({
       color: 0xa7a196,
@@ -389,7 +435,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         new THREE.Vector3(...spec.assembledPos),
         new THREE.Vector3(...spec.assembledPos),
       ]);
+      geo.setAttribute('lineDistance', new THREE.Float32BufferAttribute([0, 0], 1));
       const line = new THREE.Line(geo, guideLineMat);
+      line.frustumCulled = false;
       line.visible = false;
       guideLinesGroup.add(line);
       guideLineMap.set(spec.id, line);
@@ -398,15 +446,15 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     // Animated Low-Poly Workshop Tools (Allen Key, Wooden Mallet, IKEA-Blue Screwdriver)
     const allenKey = createAllenKeyObject();
     allenKey.visible = false;
-    furnitureRoot.add(allenKey);
+    assemblyPivot.add(allenKey);
 
     const woodenMallet = createWoodenMalletObject();
     woodenMallet.visible = false;
-    furnitureRoot.add(woodenMallet);
+    assemblyPivot.add(woodenMallet);
 
     const screwdriver = createScrewdriverObject();
     screwdriver.visible = false;
-    furnitureRoot.add(screwdriver);
+    assemblyPivot.add(screwdriver);
 
     // Raycasting
     const raycaster = new THREE.Raycaster();
@@ -423,14 +471,14 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       raycaster.setFromCamera(pointer, camera);
 
       if (propsRef.current.mode === 'build') {
-        const visibleGhosts = ghostMeshes.filter((m) => m.parent?.visible);
+        const visibleGhosts = ghostMeshes.filter((m) => ownerGroups.get(m)?.visible);
         const ghostHits = raycaster.intersectObjects(visibleGhosts, false);
         if (ghostHits.length > 0) {
           return { partId: ghostHits[0].object.userData.partId ?? null, isGhost: true };
         }
       }
 
-      const visibleMeshes = interactiveMeshes.filter((m) => m.parent?.visible);
+      const visibleMeshes = interactiveMeshes.filter((m) => ownerGroups.get(m)?.visible);
       const hits = raycaster.intersectObjects(visibleMeshes, false);
       if (hits.length > 0) {
         return { partId: hits[0].object.userData.partId ?? null, isGhost: false };
@@ -478,15 +526,25 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       propsRef.current.onSelectPart?.(partId);
     };
 
+    const onPointerLeave = () => {
+      if (animStateRef.current.hoveredPartId === null) return;
+      animStateRef.current.hoveredPartId = null;
+      propsRef.current.onHoverPart?.(null);
+    };
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
+    let canvasWidth = container.clientWidth;
+    let canvasHeight = container.clientHeight;
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w === 0 || h === 0) return;
+      canvasWidth = w;
+      canvasHeight = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -495,6 +553,139 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     let rafId = 0;
     const smoothRotMap = new Map<string, number>();
+    const position = new THREE.Vector3();
+    const approachVec = new THREE.Vector3();
+    const targetQuaternion = new THREE.Quaternion();
+    const toolQuaternion = new THREE.Quaternion();
+    const stageEuler = new THREE.Euler();
+    const worldPosition = new THREE.Vector3();
+    const cameraPosition = new THREE.Vector3();
+    const overlay: ProjectedStageOverlay = { loupeAnchor: null, callouts: [] };
+    const loupePoint: ProjectedPoint = { x: 0, y: 0, visible: false };
+    let lastCallouts: StageCallout[] | undefined;
+    let unpackLayout: ReturnType<typeof layOutParts> | undefined;
+    let lastFrameTime: number | undefined;
+    let lastMode: AppMode | undefined;
+    let lastStyle: VisualStyle | undefined;
+    let lastFlatStage: boolean | undefined;
+    let lastGuideIndex: number | undefined;
+    let lastDirection: GuideDirection | undefined;
+    let lastTaskIndex: number | null | undefined;
+    let lastReplay: number | undefined;
+    let lastCameraReset: number | undefined;
+    let lastHighlighted: string[] | undefined;
+    let highlightedIds = new Set<string>();
+    let lastBuilt: string[] | undefined;
+    let builtSet = new Set<string>();
+    const warmSky = new THREE.Color(0xfffdf7);
+    const warmBounce = new THREE.Color(0xe8dec9);
+    const warmKey = new THREE.Color(0xfff9ee);
+    const paperSky = new THREE.Color(0xffffff);
+    const paperBounce = new THREE.Color(0xfff7ec);
+
+    function aimPart(group: THREE.Group, rot: Vec3, spinAxis: PartSpec['screwAxis'], angle: number) {
+      group.rotation.set(...rot);
+      if (angle === 0 || !spinAxis) return;
+      approachVec.set(spinAxis === 'x' ? 1 : 0, spinAxis === 'y' ? 1 : 0, spinAxis === 'z' ? 1 : 0);
+      group.rotateOnWorldAxis(approachVec, angle);
+    }
+
+    function updateGuideLine(id: string, start: Vec3, end: THREE.Vector3) {
+      const line = guideLineMap.get(id);
+      if (!line) return;
+      line.visible = true;
+      const pos = line.geometry.getAttribute('position');
+      pos.setXYZ(0, ...start);
+      pos.setXYZ(1, end.x, end.y, end.z);
+      pos.needsUpdate = true;
+      const distances = line.geometry.getAttribute('lineDistance');
+      distances.setX(1, Math.hypot(end.x - start[0], end.y - start[1], end.z - start[2]));
+      distances.needsUpdate = true;
+    }
+
+    function updateStageStyle(style: VisualStyle, mode: AppMode, isFlatStage: boolean) {
+      const manual = style === 'line-manual';
+      if (!showcaseMode) {
+        scene.background = manual ? paperBackground : studioBackground;
+        studioMarks.visible = !manual && !isFlatStage;
+        floor.position.y = studioMarks.visible ? -0.019 : -0.0015;
+        floorMat.opacity = manual ? 0.055 : 0.10;
+        floorMat.color.setHex(manual ? 0x625d54 : 0x3b3123);
+        prepOutline.visible = manual && mode === 'unpack';
+      }
+      hemiLight.color.copy(manual ? paperSky : warmSky);
+      hemiLight.groundColor.copy(manual ? paperBounce : warmBounce);
+      hemiLight.intensity = manual ? 2.15 : 1.32;
+      keyLight.color.copy(manual ? paperSky : warmKey);
+      keyLight.intensity = manual ? 0.62 : 1.04;
+      fillLight.intensity = manual ? 0.35 : 0.5;
+      renderer.toneMapping = manual ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    }
+
+    function getUnpackLayout() {
+      if (unpackLayout) return unpackLayout;
+      unpackLayout = layOutParts(currentModel, partsMap);
+      const { min, max } = unpackLayout.workArea;
+      const margin = Math.max(0.09, currentModel.meta.floorRingRadius * 0.12);
+      prepOutline.geometry.setFromPoints([
+        new THREE.Vector3(min.x - margin, -0.0008, min.z - margin),
+        new THREE.Vector3(max.x + margin, -0.0008, min.z - margin),
+        new THREE.Vector3(max.x + margin, -0.0008, max.z + margin),
+        new THREE.Vector3(min.x - margin, -0.0008, max.z + margin),
+        new THREE.Vector3(min.x - margin, -0.0008, min.z - margin),
+      ]);
+      prepOutline.computeLineDistances();
+      return unpackLayout;
+    }
+
+    function focusCamera(base: Vec3, aim: Vec3) {
+      const target = getShowcaseAdjustedTarget(base, aim, showcaseMode);
+      const state = animStateRef.current;
+      state.camGoalPos.set(...getResponsiveCamPos(base, container, target, showcaseMode));
+      state.camGoalTarget.set(...target);
+      controls.maxDistance = Math.max(6.5, state.camGoalPos.distanceTo(state.camGoalTarget) * 1.2);
+      state.camLerpActive = true;
+    }
+
+    function focusUnpackCamera() {
+      const { workArea } = getUnpackLayout();
+      const authored = currentModel.prepGuide;
+      if (authored) {
+        focusCamera(authored.unpackCameraPos, authored.unpackCameraTarget);
+        return;
+      }
+
+      const target = workArea.getCenter(position);
+      const targetX = target.x;
+      const targetY = target.y;
+      const targetZ = target.z;
+      const { min, max } = workArea;
+      const direction = new THREE.Vector3(0.12, 0.92, 0.39).normalize();
+      const right = new THREE.Vector3().crossVectors(worldUp, direction).normalize();
+      const up = new THREE.Vector3().crossVectors(direction, right);
+      const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.85;
+      let distance = 0.65;
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+        cameraPosition.set(x - targetX, y - targetY, z - targetZ);
+        const extent = Math.max(Math.abs(cameraPosition.dot(up)), Math.abs(cameraPosition.dot(right)) / camera.aspect);
+        distance = Math.max(distance, cameraPosition.dot(direction) + extent / halfFov);
+      }
+      const state = animStateRef.current;
+      state.camGoalTarget.set(targetX, targetY, targetZ);
+      state.camGoalPos.copy(direction).multiplyScalar(distance).add(state.camGoalTarget);
+      controls.maxDistance = Math.max(6.5, distance * 1.25);
+      state.camLerpActive = true;
+    }
+
+    function projectPoint(point: ProjectedPoint, anchor: Vec3, unpack: boolean) {
+      worldPosition.set(...anchor);
+      if (!unpack) worldPosition.applyMatrix4(assemblyPivot.matrixWorld);
+      worldPosition.project(camera);
+      point.x = (worldPosition.x + 1) * canvasWidth / 2;
+      point.y = (1 - worldPosition.y) * canvasHeight / 2;
+      point.visible = worldPosition.z > -1 && worldPosition.z < 1
+        && Math.abs(worldPosition.x) <= 1 && Math.abs(worldPosition.y) <= 1;
+    }
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -502,6 +693,66 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       const st = animStateRef.current;
       const mode: AppMode = showcaseMode ? 'inspect' : (p.mode ?? 'inspect');
       const xray = p.xray ?? false;
+      const guideIndex = getGuideIndex(p);
+      const taskIndex = p.activeBuildTaskIndex ?? null;
+      const activeTask = mode === 'build' && taskIndex !== null ? currentModel.buildTasks[taskIndex] : undefined;
+      const stageIndex = mode === 'guide' ? guideIndex : activeTask?.guideStepIndex;
+      const stage = stageIndex !== undefined ? currentModel.steps[stageIndex] : undefined;
+      const overrides = stage?.partOverrides;
+      const firstFrame = lastMode === undefined;
+      const modeChanged = mode !== lastMode;
+      const activeGuideChanged = guideIndex !== lastGuideIndex
+        || p.guideDirection !== lastDirection || p.guideReplayToken !== lastReplay;
+      const cameraReset = (p.resetCameraToken ?? 0) > 0 && p.resetCameraToken !== lastCameraReset;
+      const stageChanged = modeChanged || (mode === 'guide' && activeGuideChanged) || (mode === 'build' && taskIndex !== lastTaskIndex);
+      const elapsed = lastFrameTime === undefined ? 0 : Math.min(50, Math.max(0, now - lastFrameTime));
+      lastFrameTime = now;
+
+      const isFlatStage = mode === 'unpack' || Boolean(stage?.stagePose || stage?.partOverrides);
+      if (modeChanged || p.visualStyle !== lastStyle || isFlatStage !== lastFlatStage) {
+        updateStageStyle(p.visualStyle, mode, isFlatStage);
+        lastFlatStage = isFlatStage;
+      }
+
+      if (mode === 'guide') {
+        if (stageChanged) guideAnimElapsedRef.current = 0;
+        else if (!p.guidePaused) guideAnimElapsedRef.current += elapsed * (p.guideSlowMotion ? 0.38 : 1);
+      }
+
+      if (stageChanged || cameraReset) {
+        if (mode === 'unpack') {
+          focusUnpackCamera();
+        } else {
+          controls.maxDistance = 6.5;
+          const taskStep = activeTask && currentModel.steps[partMap[activeTask.primaryPartId]?.stepIndex];
+          const cameraStep = stage ?? taskStep;
+          if (cameraStep) focusCamera(cameraStep.cameraPos, cameraStep.cameraTarget);
+          else if (lastMode !== undefined || cameraReset) focusCamera(initCamPos, showcaseMode ? currentModel.meta.heroCameraTarget : initCamTarget);
+        }
+      }
+
+      lastMode = mode;
+      lastGuideIndex = guideIndex;
+      lastDirection = p.guideDirection;
+      lastTaskIndex = taskIndex;
+      lastReplay = p.guideReplayToken;
+      lastCameraReset = p.resetCameraToken;
+      lastStyle = p.visualStyle;
+      if (p.highlightedPartIds !== lastHighlighted) {
+        lastHighlighted = p.highlightedPartIds;
+        highlightedIds = new Set(lastHighlighted);
+      }
+      if (p.builtPartIds !== lastBuilt) {
+        lastBuilt = p.builtPartIds;
+        builtSet = new Set(lastBuilt);
+      }
+
+      const pivotBlend = firstFrame ? 1 : 1 - Math.exp(-elapsed / 102);
+      position.set(...(stage?.stagePose?.pos ?? zero));
+      stageEuler.set(...(stage?.stagePose?.rot ?? zero));
+      targetQuaternion.setFromEuler(stageEuler);
+      assemblyPivot.position.lerp(position, pivotBlend);
+      assemblyPivot.quaternion.slerp(targetQuaternion, pivotBlend);
 
       if (st.camLerpActive) {
         camera.position.lerp(st.camGoalPos, 0.085);
@@ -593,7 +844,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             spec.explodeOffset[1] * effEx +
             (isSelected && Math.hypot(...spec.explodeOffset) < 0.05 ? 0.025 : 0);
           const tz = spec.assembledPos[2] + spec.explodeOffset[2] * effEx;
-          obj.group.position.lerp(new THREE.Vector3(tx, ty, tz), 0.18);
+          obj.group.position.lerp(position.set(tx, ty, tz), 0.18);
           obj.group.rotation.set(...spec.assembledRot);
 
           stylePartObject(obj, {
@@ -601,96 +852,77 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             xray,
             selected: isSelected,
             hovered: !showcaseMode && st.hoveredPartId === spec.id,
+            highlighted: !showcaseMode && highlightedIds.has(spec.id),
             activeStep: false,
           });
 
-          if (ex > 0.04) {
-            const line = guideLineMap.get(spec.id);
-            if (line) {
-              line.visible = true;
-              const posAttr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-              posAttr.setXYZ(0, spec.assembledPos[0], spec.assembledPos[1], spec.assembledPos[2]);
-              posAttr.setXYZ(1, obj.group.position.x, obj.group.position.y, obj.group.position.z);
-              posAttr.needsUpdate = true;
-              line.computeLineDistances();
-            }
-          }
+          if (ex > 0.04) updateGuideLine(spec.id, spec.assembledPos, obj.group.position);
         });
+      } else if (mode === 'unpack') {
+        const { poses } = getUnpackLayout();
+        for (const [id, obj] of partsMap) {
+          const pose = poses.get(id);
+          obj.group.visible = Boolean(pose);
+          if (!pose) continue;
+          obj.group.position.lerp(position.set(...pose.pos), firstFrame ? 1 : 0.20);
+          targetQuaternion.setFromEuler(stageEuler.set(...pose.rot));
+          obj.group.quaternion.slerp(targetQuaternion, firstFrame ? 1 : 0.21);
+          stylePartObject(obj, {
+            visualStyle: p.visualStyle,
+            xray,
+            selected: p.selectedPartId === id,
+            hovered: st.hoveredPartId === id,
+            highlighted: highlightedIds.has(id),
+            activeStep: false,
+          });
+        }
       } else if (mode === 'guide') {
-        const isAssemble = (p.guideDirection ?? 'assemble') === 'assemble';
-        const stepIdx = p.guideStepIndex ?? 0;
-        const actualStepIdx = isAssemble
-          ? stepIdx
-          : currentModel.steps.length - 1 - stepIdx;
-        const currentStep = currentModel.steps[actualStepIdx];
-
-        const rawT = Math.min(1, (now - st.stepAnimStart) / 950);
+        const isAssemble = p.guideDirection !== 'disassemble';
+        const rawT = Math.min(1, guideAnimElapsedRef.current / 950);
         const eased = easeOutCubic(rawT);
 
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
-          const isCurrent = spec.stepIndex === actualStepIdx;
-          const isDone = spec.stepIndex < actualStepIdx;
+          const override = overrides?.[spec.id];
+          const isCurrent = overrides ? Boolean(stage?.partIds.includes(spec.id)) : spec.stepIndex === stageIndex;
+          const isVisible = overrides ? Boolean(override || isCurrent) : isCurrent || spec.stepIndex < guideIndex;
+          obj.group.visible = isVisible;
+          if (!isVisible) return;
 
-          if (!isDone && !isCurrent) {
-            obj.group.visible = false;
-            return;
-          }
-
-          obj.group.visible = true;
-          let px = spec.assembledPos[0];
-          let py = spec.assembledPos[1];
-          let pz = spec.assembledPos[2];
-          let rx = spec.assembledRot[0];
-          let ry = spec.assembledRot[1];
-          let rz = spec.assembledRot[2];
-
-          if (isCurrent) {
-            const factor = isAssemble ? 1 - eased : eased;
-            px += spec.approachOffset[0] * factor;
-            py += spec.approachOffset[1] * factor;
-            pz += spec.approachOffset[2] * factor;
-
-            if (spec.screwAxis) {
-              const spin = (isAssemble ? 1 - eased : eased) * Math.PI * 4;
-              if (spec.screwAxis === 'x') rx += spin;
-              if (spec.screwAxis === 'y') ry += spin;
-              if (spec.screwAxis === 'z') rz += spin;
-            }
-          }
-
-          obj.group.position.set(px, py, pz);
-          obj.group.rotation.set(rx, ry, rz);
+          const base = override?.pos ?? spec.assembledPos;
+          const rot = override?.rot ?? spec.assembledRot;
+          const approach = override?.approachOffset ?? spec.approachOffset;
+          const factor = isCurrent ? (isAssemble ? 1 - eased : eased) : 0;
+          const spin = spec.screwAxis ? factor * Math.PI * 4 : 0;
+          obj.group.position.set(
+            base[0] + approach[0] * factor,
+            base[1] + approach[1] * factor,
+            base[2] + approach[2] * factor,
+          );
+          aimPart(obj.group, rot, spec.screwAxis, spin);
 
           stylePartObject(obj, {
             visualStyle: p.visualStyle,
             xray,
             selected: p.selectedPartId === spec.id,
             hovered: st.hoveredPartId === spec.id,
+            highlighted: highlightedIds.has(spec.id),
             activeStep: isCurrent,
           });
         });
 
-        if (currentStep?.usesAllenKey && rawT < 0.96) {
-          const hwId = currentStep.partIds.find((id) => partMap[id]?.screwAxis);
-          if (hwId) {
-            const hwObj = partsMap.get(hwId);
-            const hwSpec = partMap[hwId];
-            if (hwObj && hwSpec) {
-              allenKey.visible = true;
-              allenKey.position.copy(hwObj.group.position);
-              allenKey.rotation.set(...hwSpec.assembledRot);
-              const turnAngle = (isAssemble ? eased : 1 - eased) * Math.PI * 3.5;
-              allenKey.rotateY(turnAngle);
-            }
+        if (stage?.usesAllenKey && rawT < 0.96) {
+          const id = stage.partIds.find((partId) => partMap[partId]?.screwAxis);
+          const hwObj = id ? partsMap.get(id) : undefined;
+          if (id && hwObj?.group.visible) {
+            allenKey.visible = true;
+            allenKey.position.copy(hwObj.group.position);
+            allenKey.rotation.set(...(overrides?.[id]?.rot ?? partMap[id].assembledRot));
+            allenKey.rotateY((isAssemble ? eased : 1 - eased) * Math.PI * 3.5);
           }
         }
       } else if (mode === 'build') {
-        const builtSet = new Set(p.builtPartIds ?? []);
-        const activeIdx = p.activeBuildTaskIndex ?? null;
-        const activeTask = activeIdx !== null ? currentModel.buildTasks[activeIdx] : null;
-        const activeIds = new Set(activeTask ? activeTask.partIds : []);
         const rotOffset = p.buildRotationOffset ?? 0;
         const tightenProg = p.buildTightenProgress ?? 0;
 
@@ -710,31 +942,42 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
 
-          if (builtSet.has(spec.id)) {
+          const override = overrides?.[spec.id];
+          const base = override?.pos ?? spec.assembledPos;
+          const rot = override?.rot ?? spec.assembledRot;
+          const approach = override?.approachOffset ?? spec.approachOffset;
+          const inTask = activeTask?.partIds.includes(spec.id) ?? false;
+          if (overrides && !override && !stage?.partIds.includes(spec.id)) {
+            obj.group.visible = false;
+            return;
+          }
+
+          if (builtSet.has(spec.id) || (override && !inTask)) {
             obj.group.visible = true;
-            obj.group.position.lerp(new THREE.Vector3(...spec.assembledPos), 0.24);
-            obj.group.rotation.set(...spec.assembledRot);
+            obj.group.position.lerp(position.set(...base), 0.24);
+            obj.group.rotation.set(...rot);
 
             stylePartObject(obj, {
               visualStyle: p.visualStyle,
               xray,
               selected: p.selectedPartId === spec.id,
               hovered: st.hoveredPartId === spec.id,
+              highlighted: highlightedIds.has(spec.id),
               activeStep:
                 snapDt < 0.38 &&
-                activeTask !== null &&
+                activeTask !== undefined &&
                 spec.stepIndex === (partMap[activeTask.primaryPartId]?.stepIndex ?? 0) - 1,
             });
             return;
           }
 
-          if (activeIds.has(spec.id) && activeTask) {
+          if (inTask && activeTask) {
             if (p.buildShowHints ?? true) {
               const ghost = ghostMap.get(spec.id);
               if (ghost) {
                 ghost.group.visible = true;
-                ghost.group.position.set(...spec.assembledPos);
-                ghost.group.rotation.set(...spec.assembledRot);
+                ghost.group.position.set(...base);
+                ghost.group.rotation.set(...rot);
                 const isAligned = !activeTask.needsAlignment || rotOffset % 4 === 0;
                 stylePartObject(ghost, {
                   visualStyle: p.visualStyle,
@@ -756,41 +999,36 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             if (interaction === 'screw') {
               const hoverBob = prog > 0 ? 0 : Math.sin(now * 0.0032) * 0.005;
               const approachScale = 0.85 * (1 - prog);
-              const floatPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * approachScale + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * approachScale + hoverBob,
-                spec.assembledPos[2] + spec.approachOffset[2] * approachScale,
+              const floatPos = position.set(
+                base[0] + approach[0] * approachScale + shakeOffset,
+                base[1] + approach[1] * approachScale + hoverBob,
+                base[2] + approach[2] * approachScale,
               );
               obj.group.position.lerp(floatPos, prog > 0 ? 0.35 : 0.2);
 
               const spin = prog * Math.PI * 5;
-              const sAxis = spec.screwAxis ?? 'y';
-              obj.group.rotation.set(
-                spec.assembledRot[0] + (sAxis === 'x' ? spin : 0),
-                spec.assembledRot[1] + (sAxis === 'y' ? spin : 0),
-                spec.assembledRot[2] + (sAxis === 'z' ? spin : 0),
-              );
+              aimPart(obj.group, rot, spec.screwAxis ?? 'y', spin);
 
               if (spec.id === activeTask.primaryPartId) {
                 allenKey.visible = true;
                 allenKey.position.copy(obj.group.position);
-                allenKey.rotation.set(...spec.assembledRot);
+                allenKey.rotation.set(...rot);
                 allenKey.rotateY(spin + Math.sin(now * 0.004) * (prog > 0 ? 0 : 0.14));
               }
             } else if (interaction === 'tap-hammer') {
               // Part sinks step-by-step along approachOffset on each mallet strike
               const approachScale = 0.78 * (1 - prog);
-              const floatPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * approachScale + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * approachScale,
-                spec.assembledPos[2] + spec.approachOffset[2] * approachScale,
+              const floatPos = position.set(
+                base[0] + approach[0] * approachScale + shakeOffset,
+                base[1] + approach[1] * approachScale,
+                base[2] + approach[2] * approachScale,
               );
               obj.group.position.lerp(floatPos, 0.28);
-              obj.group.rotation.set(...spec.assembledRot);
+              obj.group.rotation.set(...rot);
 
               if (spec.id === activeTask.primaryPartId) {
                 woodenMallet.visible = true;
-                const approachVec = new THREE.Vector3(...spec.approachOffset);
+                approachVec.set(...approach);
                 if (approachVec.lengthSq() < 1e-6) approachVec.set(0, 1, 0);
                 approachVec.normalize();
 
@@ -809,88 +1047,63 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
                   }
                 }
 
-                const malletPos = obj.group.position
-                  .clone()
-                  .addScaledVector(approachVec, strikeGap + 0.036);
-                woodenMallet.position.copy(malletPos);
-                const q = new THREE.Quaternion().setFromUnitVectors(
-                  new THREE.Vector3(0, 1, 0),
-                  approachVec,
-                );
-                woodenMallet.quaternion.copy(q);
+                woodenMallet.position.copy(obj.group.position).addScaledVector(approachVec, strikeGap + 0.036);
+                woodenMallet.quaternion.copy(toolQuaternion.setFromUnitVectors(worldUp, approachVec));
                 woodenMallet.rotateZ(swingAngle);
               }
             } else if (interaction === 'slide-track') {
               // Smooth rail glide along exact approachOffset (no float bob)
               const approachScale = 1 - prog;
-              const targetPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * approachScale + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * approachScale,
-                spec.assembledPos[2] + spec.approachOffset[2] * approachScale,
+              const targetPos = position.set(
+                base[0] + approach[0] * approachScale + shakeOffset,
+                base[1] + approach[1] * approachScale,
+                base[2] + approach[2] * approachScale,
               );
               obj.group.position.lerp(targetPos, 0.34);
-              obj.group.rotation.set(...spec.assembledRot);
+              obj.group.rotation.set(...rot);
 
-              // Show subtle rail guide line
-              const line = guideLineMap.get(spec.id);
-              if (line) {
-                line.visible = true;
-                const posAttr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-                posAttr.setXYZ(0, spec.assembledPos[0], spec.assembledPos[1], spec.assembledPos[2]);
-                posAttr.setXYZ(1, obj.group.position.x, obj.group.position.y, obj.group.position.z);
-                posAttr.needsUpdate = true;
-                line.computeLineDistances();
-              }
+              updateGuideLine(spec.id, base, obj.group.position);
             } else if (interaction === 'cam-lock') {
               // IKEA cam-lock seated near bore and twisting 180° with IKEA-blue Phillips screwdriver
               const seatScale = 0.22 * (1 - prog);
-              const floatPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * seatScale + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * seatScale,
-                spec.assembledPos[2] + spec.approachOffset[2] * seatScale,
+              const floatPos = position.set(
+                base[0] + approach[0] * seatScale + shakeOffset,
+                base[1] + approach[1] * seatScale,
+                base[2] + approach[2] * seatScale,
               );
               obj.group.position.lerp(floatPos, 0.32);
 
               const turn = prog * Math.PI; // 0° -> 180° half-turn lock
-              const sAxis = spec.screwAxis ?? 'y';
-              obj.group.rotation.set(
-                spec.assembledRot[0] + (sAxis === 'x' ? turn : 0),
-                spec.assembledRot[1] + (sAxis === 'y' ? turn : 0),
-                spec.assembledRot[2] + (sAxis === 'z' ? turn : 0),
-              );
+              aimPart(obj.group, rot, spec.screwAxis ?? 'y', turn);
 
               if (spec.id === activeTask.primaryPartId) {
                 screwdriver.visible = true;
-                const approachVec = new THREE.Vector3(...spec.approachOffset);
+                approachVec.set(...approach);
                 if (approachVec.lengthSq() < 1e-6) approachVec.set(0, 1, 0);
                 approachVec.normalize();
                 screwdriver.position
                   .copy(obj.group.position)
                   .addScaledVector(approachVec, 0.008 * (1 - prog));
-                const q = new THREE.Quaternion().setFromUnitVectors(
-                  new THREE.Vector3(0, 1, 0),
-                  approachVec,
-                );
-                screwdriver.quaternion.copy(q);
+                screwdriver.quaternion.copy(toolQuaternion.setFromUnitVectors(worldUp, approachVec));
                 screwdriver.rotateY(turn + (prog === 0 ? Math.sin(now * 0.0045) * 0.16 : 0));
               }
             } else if (interaction === 'click-latch') {
               // Crisp spring-hover clip-on close to socket
               const hoverBob = Math.sin(now * 0.0046) * 0.006;
-              const floatPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * 0.52 + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * 0.52 + 0.016 + hoverBob,
-                spec.assembledPos[2] + spec.approachOffset[2] * 0.52,
+              const floatPos = position.set(
+                base[0] + approach[0] * 0.52 + shakeOffset,
+                base[1] + approach[1] * 0.52 + 0.016 + hoverBob,
+                base[2] + approach[2] * 0.52,
               );
               obj.group.position.lerp(floatPos, 0.24);
-              obj.group.rotation.set(...spec.assembledRot);
+              obj.group.rotation.set(...rot);
             } else {
               // Classic wooden board 'snap' with optional 90° rotation alignment
               const hoverBob = Math.sin(now * 0.0032) * 0.007;
-              const floatPos = new THREE.Vector3(
-                spec.assembledPos[0] + spec.approachOffset[0] * 0.76 + shakeOffset,
-                spec.assembledPos[1] + spec.approachOffset[1] * 0.76 + 0.038 + hoverBob,
-                spec.assembledPos[2] + spec.approachOffset[2] * 0.76,
+              const floatPos = position.set(
+                base[0] + approach[0] * 0.76 + shakeOffset,
+                base[1] + approach[1] * 0.76 + 0.038 + hoverBob,
+                base[2] + approach[2] * 0.76,
               );
               obj.group.position.lerp(floatPos, 0.2);
 
@@ -901,9 +1114,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
               const axis = spec.buildRotateAxis ?? 'y';
               obj.group.rotation.set(
-                spec.assembledRot[0] + (axis === 'x' ? nextAngle : 0),
-                spec.assembledRot[1] + (axis === 'y' ? nextAngle : 0),
-                spec.assembledRot[2] + (axis === 'z' ? nextAngle : 0),
+                rot[0] + (axis === 'x' ? nextAngle : 0),
+                rot[1] + (axis === 'y' ? nextAngle : 0),
+                rot[2] + (axis === 'z' ? nextAngle : 0),
               );
             }
 
@@ -912,6 +1125,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
               xray: false,
               selected: false,
               hovered: st.hoveredPartId === spec.id,
+              highlighted: highlightedIds.has(spec.id),
               activeStep: true,
             });
             return;
@@ -922,6 +1136,30 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       }
 
       renderer.render(scene, camera);
+
+      const onOverlay = p.overlayCallbackRef?.current;
+      if (onOverlay) {
+        const unpack = mode === 'unpack';
+        const callouts = (unpack ? currentModel.prepGuide?.unpackCallouts : stage?.callouts) ?? noCallouts;
+        const anchor = stage?.loupe?.anchorPos;
+        if (!unpack && (anchor || callouts.length)) furnitureRoot.updateMatrixWorld(true);
+        overlay.loupeAnchor = anchor ? loupePoint : null;
+        if (anchor) projectPoint(loupePoint, anchor, false);
+        if (callouts !== lastCallouts) {
+          overlay.callouts.length = 0;
+          for (const callout of callouts) {
+            overlay.callouts.push({
+              id: callout.id, text: callout.text, sub: callout.sub, partIds: callout.partIds,
+              x: 0, y: 0, visible: false,
+            });
+          }
+          lastCallouts = callouts;
+        }
+        for (let i = 0; i < callouts.length; i++) {
+          projectPoint(overlay.callouts[i], callouts[i].pos, unpack);
+        }
+        onOverlay(overlay);
+      }
     };
 
     rafId = requestAnimationFrame(animate);
@@ -930,10 +1168,22 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
+          geometries.add(object.geometry);
+          if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
+          else materials.add(object.material);
+        }
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

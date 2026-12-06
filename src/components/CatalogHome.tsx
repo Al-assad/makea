@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { FurnitureViewport, type AppMode } from './FurnitureViewport';
+import { FurnitureViewport } from './FurnitureViewport';
 import { PartIcon, getIconForFurniture } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
 import { getFurnitureModelById, resolveFurnitureModel } from '../models';
@@ -24,7 +24,8 @@ import {
   requestModelThumbnail,
 } from '../three/thumbnailRenderer';
 import type {
-  BuildInteractionKind,
+  AppMode,
+  VisualStyle,
   FurnitureCategory,
   FurnitureModelDefinition,
   IkeaCatalogItem,
@@ -33,6 +34,8 @@ import { soundEngine } from '../utils/sound';
 
 interface CatalogHomeProps {
   flagshipModels: FurnitureModelDefinition[];
+  visualStyle: VisualStyle;
+  onVisualPreference: (style: VisualStyle) => void;
   catalog: IkeaCatalogItem[];
   completedIds: string[];
   soundOn: boolean;
@@ -52,22 +55,7 @@ const FILTER_TABS: { key: FilterKey; label: string }[] = [
   { key: 'chair', label: '椅子' },
 ];
 
-const INTERACTION_LABELS: Record<BuildInteractionKind, string> = {
-  snap: '对位卡入',
-  screw: '六角拧紧',
-  'tap-hammer': '木槌敲销',
-  'slide-track': '滑轨推入',
-  'cam-lock': '偏心轮锁',
-  'click-latch': '咔嗒扣合',
-};
-
 const PAGE_SIZE = 36;
-
-function getDifficultyLevel(diff: IkeaCatalogItem['difficulty'] | undefined): number {
-  if (diff === '进阶') return 3;
-  if (diff === '适中') return 2;
-  return 1;
-}
 
 /** Lazy 3D low-poly miniature thumbnail tile rendered directly from the real Three.js model */
 const CrateTile: React.FC<{
@@ -165,6 +153,8 @@ const CrateTile: React.FC<{
 
 export const CatalogHome: React.FC<CatalogHomeProps> = ({
   flagshipModels,
+  visualStyle,
+  onVisualPreference,
   catalog,
   completedIds,
   soundOn,
@@ -192,29 +182,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
     [featuredId, catalog, flagshipModels],
   );
 
-  const featuredCatalogItem = useMemo(
-    () =>
-      catalog.find(
-        (c) =>
-          c.playableModelId === featuredModel.meta.id ||
-          c.id === featuredModel.meta.id,
-      ),
-    [catalog, featuredModel.meta.id],
-  );
-
   const isFeaturedCompleted = completedSet.has(featuredModel.meta.id);
 
-  // Extract unique tactile mechanics awaiting inside this box
-  const featuredMechanics = useMemo(() => {
-    const partMap = Object.fromEntries(featuredModel.parts.map((p) => [p.id, p]));
-    const kinds = new Set<BuildInteractionKind>();
-    featuredModel.buildTasks.forEach((t) => {
-      const k: BuildInteractionKind =
-        t.interaction ?? (partMap[t.primaryPartId]?.screwAxis ? 'screw' : 'snap');
-      kinds.add(k);
-    });
-    return Array.from(kinds).slice(0, 4);
-  }, [featuredModel]);
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -267,7 +236,6 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
     soundEngine.playUiPress();
   };
 
-  const diffLevel = getDifficultyLevel(featuredCatalogItem?.difficulty);
 
   return (
     <div className={`game-home-shell ${shelfOpen ? 'shelf-open' : 'shelf-closed'}`}>
@@ -279,13 +247,13 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
                 <path
                   d="M12 3L20.2 7.5V16.5L12 21L3.8 16.5V7.5L12 3Z"
-                  stroke="#ffdb15"
+                  stroke="currentColor"
                   strokeWidth="2.1"
                   strokeLinejoin="round"
                 />
                 <path
                   d="M12 12V21M12 12L20.2 7.5M12 12L3.8 7.5"
-                  stroke="#ffdb15"
+                  stroke="currentColor"
                   strokeWidth="1.8"
                   strokeLinejoin="round"
                 />
@@ -327,7 +295,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleLimit(PAGE_SIZE);
               }}
-              placeholder="搜包装箱名字或货号…"
+              placeholder="搜索家具名称或货号"
               aria-label="搜索宜家家具"
             />
             {searchQuery && (
@@ -350,7 +318,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             type="button"
             className="g-btn g-btn-yellow g-btn-icon mystery-btn"
             onClick={handleRandomPick}
-            title="盲盒随机抽一件家具空降到展台"
+            title="随机抽一件家具"
             aria-label="随机抽一件"
           >
             <Dices size={17} />
@@ -433,7 +401,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
           <FurnitureViewport
             model={featuredModel}
             variant="showcase"
-            visualStyle="matte-wood"
+            visualStyle={visualStyle}
             xray={heroXray}
             explode={heroExplode}
             resetCameraToken={resetCamToken}
@@ -460,6 +428,10 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
           </div>
 
           <div className="stage-hud-right">
+            <div className="paper-segment" aria-label="展台画风">
+              <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>图纸</button>
+              <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>实木</button>
+            </div>
             <button
               type="button"
               className={`g-btn g-btn-icon ${heroXray ? 'g-btn-blue' : ''}`}
@@ -524,14 +496,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                     <span>已完工</span>
                   </span>
                 )}
-                <span className="plaque-diff" title={`难度：${featuredCatalogItem?.difficulty ?? '入门'}`}>
-                  {[1, 2, 3].map((lvl) => (
-                    <span
-                      key={lvl}
-                      className={`diff-pip ${lvl <= diffLevel ? 'on' : ''}`}
-                    />
-                  ))}
-                </span>
+
               </div>
 
               <div className="plaque-title-row">
@@ -542,20 +507,12 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               <div className="plaque-specs">
                 <span>{featuredModel.meta.dimensions}</span>
                 <span className="dot">·</span>
-                <span>{featuredModel.meta.partCount} 板件</span>
+                <span>{featuredModel.parts.filter((part) => part.category !== 'hardware').length} 板件</span>
                 <span className="dot">·</span>
                 <span>{featuredModel.meta.hardwareCount} 五金</span>
               </div>
 
-              {featuredMechanics.length > 0 && (
-                <div className="plaque-mechanics">
-                  {featuredMechanics.map((k) => (
-                    <span key={k} className="mechanic-chip">
-                      {INTERACTION_LABELS[k]}
-                    </span>
-                  ))}
-                </div>
-              )}
+
             </div>
           </div>
 
@@ -570,11 +527,11 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 className="g-btn g-btn-blue g-btn-lg"
                 onClick={() => {
                   soundEngine.playWoodSnap();
-                  onEnterWorkbench(featuredModel.meta.id, 'build');
+                  onEnterWorkbench(featuredModel.meta.id, featuredModel.prepGuide ? 'unpack' : 'build');
                 }}
               >
                 <Hammer size={16} />
-                <span>开箱拼装</span>
+                <span>{featuredModel.prepGuide ? '开箱清点' : '亲手拼装'}</span>
               </button>
 
               <button
@@ -586,9 +543,10 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 }}
               >
                 <Wrench size={15} />
-                <span>分步</span>
+                <span>分步装拆</span>
               </button>
 
+              {featuredModel.prepGuide && <button type="button" className="g-btn g-btn-lg" onClick={() => onEnterWorkbench(featuredModel.meta.id, 'build')}>亲手拼装</button>}
               <button
                 type="button"
                 className="g-btn g-btn-lg"

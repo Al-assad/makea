@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AssemblyWorkbench } from './components/AssemblyWorkbench';
 import { CatalogHome } from './components/CatalogHome';
-import type { AppMode } from './components/FurnitureViewport';
+import type { AppMode, VisualStyle } from './types/furniture';
 import { IKEA_CATALOG } from './data/ikeaCatalog';
 import {
   DEFAULT_FURNITURE_ID,
@@ -11,6 +11,7 @@ import {
 } from './models';
 import { soundEngine } from './utils/sound';
 
+const VISUAL_STORAGE_KEY = 'flatpack_visual_preference';
 const COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
 
 interface RouteState {
@@ -28,9 +29,10 @@ function parseHashRoute(): RouteState {
     return { view: 'home', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
   }
   const [segment, id, modeSeg] = hash.split('/');
-  if (segment === 'studio' && id && getFurnitureModelById(id, IKEA_CATALOG)) {
-    const mode: AppMode =
-      modeSeg === 'guide' || modeSeg === 'build' ? modeSeg : 'inspect';
+  const model = segment === 'studio' && id ? getFurnitureModelById(id, IKEA_CATALOG) : undefined;
+  if (model) {
+    const mode: AppMode = modeSeg === 'guide' || modeSeg === 'build' ? modeSeg :
+      modeSeg === 'unpack' && model.prepGuide ? 'unpack' : 'inspect';
     return { view: 'workbench', modelId: id, mode };
   }
   return { view: 'home', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
@@ -50,6 +52,18 @@ function loadCompletedIds(): string[] {
 
 export function App() {
   const [route, setRoute] = useState<RouteState>(parseHashRoute);
+  const [visualPreference, setVisualPreference] = useState<VisualStyle | null>(() => {
+    try {
+      const value = window.localStorage.getItem(VISUAL_STORAGE_KEY);
+      return value === 'line-manual' || value === 'matte-wood' ? value : null;
+    } catch {
+      return null;
+    }
+  });
+  const changeVisualPreference = useCallback((value: VisualStyle) => {
+    setVisualPreference(value);
+    try { window.localStorage.setItem(VISUAL_STORAGE_KEY, value); } catch { /* session preference still applies */ }
+  }, []);
   const [soundOn, setSoundOn] = useState<boolean>(true);
   const [completedIds, setCompletedIds] = useState<string[]>(loadCompletedIds);
 
@@ -81,22 +95,24 @@ export function App() {
   const enterWorkbench = useCallback((modelId: string, mode: AppMode) => {
     const resolved = getFurnitureModelById(modelId, IKEA_CATALOG);
     const validId = resolved ? resolved.meta.id : DEFAULT_FURNITURE_ID;
-    const nextHash = `#/studio/${validId}/${mode}`;
+    const validMode = mode === 'unpack' && !resolved?.prepGuide ? 'inspect' : mode;
+    const nextHash = `#/studio/${validId}/${validMode}`;
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
-    setRoute({ view: 'workbench', modelId: validId, mode });
+    setRoute({ view: 'workbench', modelId: validId, mode: validMode });
   }, []);
 
   const selectModelInWorkbench = useCallback((modelId: string) => {
     const resolved = getFurnitureModelById(modelId, IKEA_CATALOG);
     const validId = resolved ? resolved.meta.id : DEFAULT_FURNITURE_ID;
     setRoute((prev) => {
-      const nextHash = `#/studio/${validId}/${prev.mode}`;
+      const mode = prev.mode === 'unpack' && !resolved?.prepGuide ? 'inspect' : prev.mode;
+      const nextHash = `#/studio/${validId}/${mode}`;
       if (window.location.hash !== nextHash) {
         window.location.hash = nextHash;
       }
-      return { view: 'workbench', modelId: validId, mode: prev.mode };
+      return { view: 'workbench', modelId: validId, mode };
     });
   }, []);
 
@@ -121,6 +137,9 @@ export function App() {
         model={activeWorkbenchModel}
         allModels={FURNITURE_MODELS}
         initialMode={route.mode}
+        visualPreference={visualPreference}
+        onVisualPreference={changeVisualPreference}
+        onModeChange={(mode) => enterWorkbench(activeWorkbenchModel.meta.id, mode)}
         soundOn={soundOn}
         onToggleSound={() => setSoundOn((v) => !v)}
         isCompleted={completedIds.includes(activeWorkbenchModel.meta.id)}
@@ -134,6 +153,8 @@ export function App() {
   return (
     <CatalogHome
       flagshipModels={FURNITURE_MODELS}
+      visualStyle={visualPreference ?? 'matte-wood'}
+      onVisualPreference={changeVisualPreference}
       catalog={IKEA_CATALOG}
       completedIds={completedIds}
       soundOn={soundOn}

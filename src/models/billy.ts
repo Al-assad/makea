@@ -1,315 +1,549 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createDowelGroup, createStudioMaterialPalette, finalizeBuiltPart } from '../three/materials';
-import type { BuildTask, BuiltPartObject, FurnitureModelDefinition, PartSpec, StepSpec, Vec3 } from '../types/furniture';
-import { buildCamFastener, buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createCamLockGroup, createDowelGroup, createStudioMaterialPalette, finalizeBuiltPart, type StudioMaterialPalette } from '../three/materials';
+import { buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import type { BuildTask, BuiltPartObject, FurnitureModelDefinition, PartPose, PartSpec, PrepGuide, StepNeedItem, StepSpec, UnpackChecklistItem, Vec3 } from '../types/furniture';
 
-const width = 0.800;
-const depth = 0.280;
-const height = 2.020;
-const panel = 0.018;
-const halfPanel = panel / 2;
-const insideX = width / 2 - panel;
-const sideX = width / 2 - halfPanel;
-const bottomY = 0.072;
-const fixedY = 1.0415;
-const topY = height - halfPanel;
-const kickY = (bottomY - halfPanel) / 2;
-const kickZ = 0.104;
-const grooveZ = -0.129;
-const grooveDepth = 0.0055;
-const grooveWidth = 0.005;
-const backWidth = insideX * 2 + 0.009;
-const backBottom = bottomY + halfPanel - 0.0045;
-const backTop = topY - halfPanel + 0.0045;
-const shelfDepth = 0.256;
-const shelfZ = 0.007;
-const pegZs = [-0.092, 0.092];
-const pegRows = Array.from({ length: 59 }, (_, i) => 0.128 + i * 0.032);
-const pegRadius = 0.003;
-const leftId = 'billy-left';
-const rightId = 'billy-right';
-const bottomId = 'billy-bottom';
-const kickId = 'billy-kick';
-const topId = 'billy-top';
-const fixedId = 'billy-fixed';
-const backId = 'billy-back';
+const W = .8, H = 2.02, D = .28, thickness = .018, half = thickness / 2;
+const inside = W / 2 - thickness;
+const levels = { A: H - half, B: 1.0415, C: .072, D: .0315 };
+const backZ = -.137, backT = .003, grooveFront = backZ + backT / 2 + .0003;
+const backBottom = levels.C + half - .0045, backTop = levels.A - half + .0045;
+const signs = [-1, 1] as const;
+type Sign = typeof signs[number];
+type Code = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+type Fastener = 'dowel' | 'cam-bolt' | 'cam-lock' | 'nail' | 'wall-bracket' | 'washer' | 'screw' | 'shelf-pin';
+const zero: Vec3 = [0, 0, 0];
+const halfTurn = Math.PI, quarter = Math.PI / 2;
+type Entry = { spec: PartSpec; make: (p: StudioMaterialPalette) => BuiltPartObject };
+type Catalogue = Record<string, [name: string, spec: string, icon: string]>;
+const boardInfo = {
+  A: ['顶板', '77 × 27 × 2 cm', 'panel-wide'], B: ['固定中层板', '77 × 27 × 2 cm', 'panel-wide'],
+  C: ['底板', '77 × 27 × 2 cm', 'panel-wide'], D: ['内缩踢脚板', '77 × 6 × 2 cm', 'plinth'],
+  E: ['高侧板', '202 × 28 × 2 cm', 'panel-tall'], F: ['折叠式薄背板', '202 × 78 cm', 'back-panel'],
+  G: ['活动搁板', '77 × 26 × 2 cm', 'panel-wide'],
+} satisfies Catalogue;
+const hardwareInfo = {
+  dowel: ['木销', '8 × 30 mm', 'dowel'], 'cam-bolt': ['偏心螺杆', '34 mm', 'cam-bolt'],
+  'cam-lock': ['偏心轮', 'Ø 15 mm', 'cam-lock'], nail: ['背板钉', '1.6 × 20 mm', 'nail'],
+  'wall-bracket': ['L 型防倾倒角码', '30 × 30 × 18 mm', 'wall-bracket'],
+  washer: ['垫片', 'Ø 16 mm', 'washer'], screw: ['角码固定螺丝', '3.5 × 14 mm', 'screw'],
+  'shelf-pin': ['层板托钉', 'Ø 5 mm', 'shelf-pin'],
+} satisfies Catalogue;
 
-const shelves = [pegRows[8], pegRows[18], pegRows[38], pegRows[48]].map((pinY, i) => ({
-  id: `billy-shelf-${i + 1}`, pinY, index: i,
-  pegs: ([-1, 1] as const).flatMap((side) => pegZs.map((z) => ({
-    id: `billy-peg-${i + 1}-${side === -1 ? 'l' : 'r'}${z > 0 ? 'f' : 'b'}`, side, z,
-  }))),
-  y: pinY + pegRadius + halfPanel, name: ['下部第一活动搁板', '下部第二活动搁板', '上部第一活动搁板', '上部第二活动搁板'][i],
-}));
-const pegIds = (pegs: typeof shelves[number]['pegs']) => pegs.map(({ id }) => id);
-const bolts = [
-  { key: 'bottom', zh: '底部', y: bottomY, z: 0.020 },
-  { key: 'fixed', zh: '固定层板', y: fixedY, z: 0.020 },
-  { key: 'top', zh: '顶部', y: topY, z: 0.020 },
-].flatMap((row) => ([-1, 1] as const).map((side) => ({
-  ...row, side, id: `billy-screw-${row.key}-${side === -1 ? 'left' : 'right'}`,
-})));
-const boltIds = bolts.map(({ id }) => id);
-const dowels = [
-  { key: 'base', zh: '底板', y: bottomY, z: 0.076 },
-  { key: 'kick', zh: '踢脚板', y: kickY, z: kickZ },
-].flatMap((row) => ([-1, 1] as const).map((side) => ({
-  ...row, side, id: `billy-dowel-${row.key}-${side === -1 ? 'left' : 'right'}`,
-})));
-const dowelIds = dowels.map(({ id }) => id);
+const entries: Entry[] = [];
+const groups = new Map<Code | Fastener, PartSpec[]>();
+const owners = new Map<string, PartSpec>();
+const holes = new Map<string, PanelBore[]>();
+function register(key: Code | Fastener, suffix: string, pos: Vec3, rot: Vec3, step: number,
+  make: (p: StudioMaterialPalette, id: string) => BuiltPartObject, options: Partial<PartSpec> = {}) {
+  const isBoard = key in boardInfo;
+  const [name, detail, icon] = isBoard ? boardInfo[key as Code] : hardwareInfo[key as Fastener];
+  const id = 'billy-' + suffix;
+  const spec: PartSpec = {
+    id, name, enName: suffix.replace(/-/g, ' '), category: isBoard ? 'panel' : 'hardware',
+    material: isBoard ? (key === 'F' ? '暖米色纤维板' : '暖白饰面板') : key === 'dowel' ? '实木' : '镀锌钢',
+    dimensions: detail, specDetail: detail, partCode: isBoard ? key : undefined, iconKind: icon,
+    stepIndex: step, assembledPos: pos, assembledRot: rot, approachOffset: [0, .08, 0], explodeOffset: [0, .15, .13],
+    tip: '', disassembleTip: '', ...options,
+  };
+  entries.push({ spec, make: p => make(p, id) });
+  const list = groups.get(key) ?? [];
+  list.push(spec); groups.set(key, list);
+  return spec;
+}
+function board(key: Code, suffix: string, pos: Vec3, step: number, geometry: (bores: PanelBore[]) => THREE.BufferGeometry) {
+  const bores: PanelBore[] = [];
+  const spec = register(key, suffix, pos, zero, step, (p, id) => {
+    return buildPanelPart(id, geometry(bores), p.matteWhite, p.edge);
+  });
+  holes.set(spec.id, bores);
+  return spec;
+}
 
-type BoardData = Omit<PartSpec, 'category' | 'material' | 'assembledRot'>;
-const boards: BoardData[] = [
-  ...([leftId, rightId] as const).map((id, index): BoardData => ({
-    id, name: index === 0 ? '左高侧板' : '右高侧板',
-    enName: index === 0 ? 'Left gable' : 'Right gable', dimensions: '2020 × 280 × 18 mm',
-    stepIndex: 0, assembledPos: [index === 0 ? -sideX : sideX, height / 2, 0],
-    explodeOffset: [index === 0 ? -0.23 : 0.23, 0, 0],
-    approachOffset: [index === 0 ? -0.17 : 0.17, 0, 0],
-    buildRotationSteps: 2, buildRotateAxis: 'y', iconKind: 'panel',
-    tip: '让密集的层板排孔对向柜内，后缘长槽朝向柜后。',
-    disassembleTip: '平放书架后再分开侧板。长板搬运时两端同时托住。',
-  })),
-  {
-    id: bottomId, name: '底板', enName: 'Bottom panel', dimensions: '764 × 280 × 18 mm',
-    stepIndex: 0, assembledPos: [0, bottomY, 0], explodeOffset: [0, -0.12, 0.09], approachOffset: [0, 0, 0],
-    buildRotationSteps: 2, buildRotateAxis: 'x', iconKind: 'panel',
-    tip: '底板背槽朝上，前缘应比内缩踢脚板略凸出。',
-    disassembleTip: '沿木销轴让侧板分离，再取出底板。',
-  },
-  {
-    id: kickId, name: '内缩踢脚板', enName: 'Recessed plinth', dimensions: '764 × 63 × 18 mm',
-    stepIndex: 0, assembledPos: [0, kickY, kickZ], explodeOffset: [0, 0, 0.19], approachOffset: [0, 0, 0],
-    iconKind: 'panel',
-    tip: '踢脚板在底板下方靠前，和柜体前缘留出一小段退让。',
-    disassembleTip: '从侧板木销取下踢脚板，注意保护细长板件的边角。',
-  },
-  {
-    id: backId, name: '滑入式薄背板', enName: 'Slide-in backboard', dimensions: '773 × 1930 × 3.5 mm',
-    stepIndex: 1, assembledPos: [0, (backBottom + backTop) / 2, grooveZ],
-    explodeOffset: [0, 0.08, -0.24], approachOffset: [0, 0.61, 0],
-    buildRotationSteps: 2, buildRotateAxis: 'y', iconKind: 'back-panel',
-    tip: '两边同时进槽，沿槽下滑到碰到底板。实装时可将柜体平放，留出足够推入空间。',
-    disassembleTip: '卸去顶板后沿后槽抽出，保持整片背板平直。',
-  },
-  {
-    id: fixedId, name: '居中固定承重层板', enName: 'Fixed load-bearing shelf', dimensions: '764 × 256 × 18 mm',
-    stepIndex: 2, assembledPos: [0, fixedY, shelfZ], explodeOffset: [0, 0, 0.25], approachOffset: [0, 0, 0.29],
-    buildRotationSteps: 1, buildRotateAxis: 'x', iconKind: 'panel',
-    tip: '固定层板两端的大孔与侧板中段锁孔相对。这一层应留在中段。',
-    disassembleTip: '松开两侧锁紧件后，双手把固定层板向前平平抽走。',
-  },
-  {
-    id: topId, name: '顶板', enName: 'Top panel', dimensions: '764 × 280 × 18 mm',
-    stepIndex: 2, assembledPos: [0, topY, 0], explodeOffset: [0, 0.2, 0], approachOffset: [0, 0.15, 0],
-    buildRotationSteps: 2, buildRotateAxis: 'x', iconKind: 'panel',
-    tip: '盖板后槽向下扣住背板，左右端孔对齐高侧板。',
-    disassembleTip: '松开顶端锁紧件后双手抬离顶板，给背板退出留空。',
-  },
-  ...shelves.map(({ id, name, index, y }): BoardData => ({
-    id, name, enName: `Adjustable shelf ${index + 1}`, dimensions: '762 × 256 × 18 mm',
-    stepIndex: index + 4, assembledPos: [0, y, shelfZ],
-    explodeOffset: [0, 0.035, 0.27 + index * 0.06], approachOffset: [0, 0.004, 0.28],
-    iconKind: 'panel', tip: '先确认同一层的四枚托钉在同一高度，再平放搁板。',
-    disassembleTip: '先向上抬搁板少许，托住两端向柜前取出；托钉接着取下装袋。',
-  })),
-];
-
-const parts: PartSpec[] = [
-  ...boards.map((board): PartSpec => ({
-    ...board, category: 'panel', assembledRot: [0, 0, 0],
-    material: board.id === backId ? '哑光白纤维板' : '哑光白饰面板',
-  })),
-  ...dowels.map(({ id, zh, side, y, z }): PartSpec => ({
-    id, name: `${zh}${side === -1 ? '左' : '右'}木销`, enName: 'Base frame dowel', ikeaCode: '#101350',
-    category: 'hardware', dimensions: 'Ø 8.4 × 28 mm', material: '实木', stepIndex: 0,
-    assembledPos: [side * insideX, y, z], assembledRot: [0, 0, side * Math.PI / 2],
-    explodeOffset: [side * 0.095, 0.04, 0.07], approachOffset: [side * 0.048, 0, 0],
-    trayGroup: 'billy-dowels', iconKind: 'dowel',
-    tip: '各在底板和踢脚板两端压入一枚木销，留半长用于接合侧板。',
-    disassembleTip: '紧木销可留在板件上并保护露头，松动木销集中装袋。',
-  })),
-  ...bolts.map(({ id, zh, side, y, z }): PartSpec => ({
-    id, name: `${zh}${side === -1 ? '左' : '右'}偏心锁扣`,
-    enName: 'Carcass locking screw', ikeaCode: '#118331', category: 'hardware',
-    material: '镀锌钢', dimensions: 'Ø 12 mm 偏心锁扣', stepIndex: 3,
-    assembledPos: [side * (width / 2 - 0.0021), y, z], assembledRot: [0, 0, side * Math.PI / 2],
-    explodeOffset: [side * 0.14, 0, 0], approachOffset: [side * 0.09, 0, 0],
-    screwAxis: 'x', trayGroup: 'billy-screws', iconKind: 'screw',
-    tip: '六颗先轻拧定位，再按两侧交替收紧，注意框架是否方正。',
-    disassembleTip: '将书架平放后松开六颗偏心锁扣，按上、中、下分装。',
-  })),
-  ...shelves.flatMap(({ pegs, name, pinY, index }) => pegs.map(({ id, side, z }): PartSpec => ({
-    id, name: `${name}·${side === -1 ? '左' : '右'}${z > 0 ? '前' : '后'}托钉`,
-    enName: 'Shelf support peg', category: 'hardware',
-    dimensions: 'Ø 6 × 16 mm', material: '镀锌钢', stepIndex: index + 4,
-    assembledPos: [side * insideX, pinY, z], assembledRot: [0, 0, Math.PI / 2],
-    explodeOffset: [-side * 0.045, 0.05, 0.16 + index * 0.045], approachOffset: [-side * 0.044, 0, 0],
-    trayGroup: 'billy-pegs', iconKind: 'dowel',
-    tip: '在同一层左右排孔各插两颗托钉，四个承托端都朝柜内。',
-    disassembleTip: '取下搁板后再沿孔轴拔出托钉，避免把排孔撬大。',
-  }))),
-];
-
-const guidePosition: Vec3 = [2.45, 1.60, 3.23];
-const guideTarget: Vec3 = [0, 0.99, 0];
-const steps: StepSpec[] = [
-  {
-    index: 0, title: '接好左右侧板、底板和踢脚板', disassembleTitle: '拆下两侧板、底板和踢脚板',
-    description: '在软垫上将侧板平码，装入底板与内缩踢脚板，用四枚木销对齐左右接缝。',
-    disassembleDescription: '确认框架已卸去锁紧件。保持柜体平放，从木销方向分离两侧，再收好底板与踢脚板。',
-    tip: '排孔朝内、背槽同向；踢脚板位于前侧并略向里缩。',
-    partIds: [leftId, rightId, bottomId, kickId, ...dowelIds], hardwareSummary: '侧板 × 2 · 底板 × 1 · 踢脚板 × 1 · #101350 × 4',
-    cameraPos: guidePosition, cameraTarget: guideTarget,
-  },
-  {
-    index: 1, title: '沿后槽滑入薄背板', disassembleTitle: '沿槽抽出薄背板',
-    description: '把背板两边同时送入左右背槽，缓缓推到底板槽。书架平放时操作更方便。',
-    disassembleDescription: '确保顶板已经取出，握住背板两边，沿直线抽出并整片平放。',
-    tip: '两侧有一边卡住时先退回一点重新找槽，薄板折弯后难以恢复。',
-    partIds: [backId], hardwareSummary: '薄背板 × 1',
-    cameraPos: [2.72, 1.92, 3.48], cameraTarget: [0, 1.20, -0.06],
-  },
-  {
-    index: 2, title: '放入固定层板，盖好顶板', disassembleTitle: '抬走顶板，抽出固定层板',
-    description: '固定层板放到柜身中段，对准端孔。顶板的后槽扣住背板上缘。',
-    disassembleDescription: '螺杆拆完后扶稳侧板，先抬离顶板，再将固定层板向前抽出。',
-    tip: '固定层板与活动搁板的连接孔不同，装前认清中段的大孔。',
-    partIds: [fixedId, topId], hardwareSummary: '固定层板 × 1 · 顶板 × 1',
-    cameraPos: guidePosition, cameraTarget: guideTarget,
-  },
-  {
-    index: 3, title: '锁紧柜体与固定层板', disassembleTitle: '松开上中下六颗偏心锁扣',
-    description: '连接底板、固定层板和顶板的每条接缝各有左右两颗螺杆，逐颗起牙后交替收紧。',
-    disassembleDescription: '两人离墙放下柜体，用软垫托住。依次松开顶端、中段和底端的锁紧件。',
-    tip: '立起后请按实物说明安装适合墙体的防倾倒固定件，再放书。',
-    partIds: [boltIds[3], ...boltIds.filter((id) => id !== boltIds[3])], hardwareSummary: '#118331 × 6 · 十字螺丝刀',
-    cameraPos: [2.74, 1.59, 2.95], cameraTarget: guideTarget,
-  },
-  ...shelves.map(({ id, pegs, index, pinY, name }): StepSpec => ({
-    index: index + 4, title: `安放${name}`, disassembleTitle: `取出${name}`,
-    description: `在同一水平排孔内插入四枚托钉，将${name}放平，检查四角都受到支撑。`,
-    disassembleDescription: '取空搁板上的东西，双手托住两端略抬后向前取出，再拔下四枚托钉。',
-    tip: '低头从侧面核对四枚托钉高度，轻压搁板四角确认无晃动。',
-    partIds: [...pegIds(pegs), id], hardwareSummary: '活动搁板 × 1 · 托钉 × 4',
-    cameraPos: [2.34, 1.39 + pinY * 0.19, 3.28], cameraTarget: [0, 0.92 + pinY * 0.08, 0.02],
-  })),
-];
-
-const buildTasks: BuildTask[] = [
-  { id: 'billy-fit-left', interaction: 'snap', label: '摆好左侧板', sublabel: '让排孔面向柜内', partIds: [leftId], primaryPartId: leftId, needsAlignment: true },
-  { id: 'billy-fit-base', interaction: 'snap', label: '放入底板与踢脚板', sublabel: '辨认底板的背槽和前沿', partIds: [bottomId, kickId], primaryPartId: bottomId, needsAlignment: true },
-  { id: 'billy-fit-dowels', interaction: 'tap-hammer', tapCount: 3, label: '插入四枚底部木销', sublabel: '连接底板和踢脚板到两侧', partIds: dowelIds, primaryPartId: dowelIds[0], needsAlignment: false, hardwareHint: '#101350 × 4' },
-  { id: 'billy-fit-right', interaction: 'snap', label: '合上右侧板', sublabel: '让两侧的排孔与背槽对应', partIds: [rightId], primaryPartId: rightId, needsAlignment: true },
-  { id: 'billy-slide-back', interaction: 'slide-track', label: '滑入薄背板', sublabel: '转正背板并从后槽送入', partIds: [backId], primaryPartId: backId, needsAlignment: true },
-  { id: 'billy-fit-top-fixed', interaction: 'snap', label: '放入固定层板与顶板', sublabel: '对准左右两侧的锁孔', partIds: [fixedId, topId], primaryPartId: fixedId, needsAlignment: true },
-  { id: 'billy-tighten', interaction: 'cam-lock', label: '锁紧六颗螺杆', sublabel: '转动偏心轮锁紧底板、固定层板和顶板', partIds: boltIds, primaryPartId: boltIds[3], needsAlignment: false, hardwareHint: '#118331 × 6' },
-  ...shelves.flatMap(({ id, pegs, index, name }): BuildTask[] => [{
-    id: `billy-latch-pegs-${index + 1}`, interaction: 'click-latch', label: `扣合${name}托钉`, sublabel: '四枚托钉放在同一水平排孔',
-    partIds: pegIds(pegs), primaryPartId: pegs[0].id, needsAlignment: false, hardwareHint: '层板托钉 × 4',
-  }, {
-    id: `billy-fit-shelf-${index + 1}`, interaction: 'snap', label: `放置${name}`, sublabel: '平放在四枚已扣好的托钉上',
-    partIds: [id], primaryPartId: id, needsAlignment: false,
-  }]),
-];
-
-function grooveProfile(inner: -1 | 1): [number, number][] {
-  const rear = grooveZ - grooveWidth / 2;
-  const front = grooveZ + grooveWidth / 2;
-  const profile: [number, number][] = [
-    [-halfPanel, -depth / 2], [halfPanel, -depth / 2],
-    [halfPanel, rear], [halfPanel - grooveDepth, rear],
-    [halfPanel - grooveDepth, front], [halfPanel, front],
-    [halfPanel, depth / 2], [-halfPanel, depth / 2],
-  ];
+// Rear rebates are open to the back, so the folded board can be laid in face-down.
+function rebate(inner: Sign): [number, number][] {
+  const profile: [number, number][] = [[-half, -D / 2], [half - .0055, -D / 2], [half - .0055, grooveFront],
+  [half, grooveFront], [half, D / 2], [-half, D / 2]];
   return inner === 1 ? profile : profile.map(([x, z]): [number, number] => [-x, z]).reverse();
 }
+const panelRotation = new THREE.Euler(0, 0, quarter);
+const A = board('A', 'top', [0, levels.A, 0], 0, h => createPanelGeometry(rebate(-1), inside * 2, h, { rotation: panelRotation }));
+const B = board('B', 'fixed', [0, levels.B, 0], 0, h => createPanelGeometry(rectangularOutline(inside * 2, .27), thickness, h));
+const C = board('C', 'bottom', [0, levels.C, 0], 0, h => createPanelGeometry(rebate(1), inside * 2, h, { rotation: panelRotation }));
+const kickZ = .104;
+const kick = board('D', 'kick', [0, levels.D, kickZ], 0, h => createPanelGeometry(rectangularOutline(inside * 2, thickness), 2 * levels.D, h));
 
-function bore(mouth: Vec3, side: -1 | 1, radius: number, reach: number): PanelBore {
-  return { mouth, axis: 'x', side, profile: [[0, radius], [reach, radius], [reach, 0]] };
+const sideBoards = signs.map(side => board('E', side < 0 ? 'left' : 'right', [side * (inside + half), H / 2, 0], 1, bores => {
+  const relief = .055, setback = .025;
+  const inward: Sign = side < 0 ? 1 : -1;
+  const lowY = (relief - H) / 2;
+  const shifted = (h: PanelBore, y: number, z: number): PanelBore => ({
+    ...h, mouth: [h.mouth[0], h.mouth[1] - y, h.mouth[2] - z],
+  });
+  const upper = createPanelGeometry(rebate(inward), H - relief, bores.filter(b => b.mouth[1] >= relief - H / 2)
+    .map(b => shifted(b, relief / 2, 0))).translate(0, relief / 2, 0);
+  const lower = createPanelGeometry(rectangularOutline(thickness, D - setback), relief, bores.filter(b => b.mouth[1] < relief - H / 2)
+    .map(b => shifted(b, lowY, setback / 2))).translate(0, lowY, setback / 2);
+  const joined = mergeGeometries([upper, lower]);
+  upper.dispose(); lower.dispose();
+  return joined;
+}));
+const backHeight = backTop - backBottom, backWidth = inside * 2 + .009;
+// The Parts tray supplies a local X quarter-turn. During assembly the back stays
+// in cabinet coordinates, even when the parent stage turns the cabinet face-down.
+class HingedBack extends THREE.Group {
+  readonly hinge = new THREE.Group();
+  private setFold() {
+    this.hinge.rotation.y = Math.abs(this.rotation.x - quarter) < .0001 ? Math.PI : 0;
+  }
+  override updateMatrixWorld(force?: boolean) {
+    this.setFold();
+    super.updateMatrixWorld(force);
+  }
+  override updateWorldMatrix(parents: boolean, children: boolean) {
+    this.setFold();
+    super.updateWorldMatrix(parents, children);
+  }
+}
+const backBores: PanelBore[] = [];
+const F = register('F', 'back', [0, (backTop + backBottom) / 2, backZ], zero, 6, (p, id) => {
+  const mat = p.matteWarmGrey.clone();
+  mat.color.setHex(0xe7decb);
+  const group = new HingedBack();
+  group.hinge.position.z = -backT / 2;
+  group.add(group.hinge);
+  const meshes: THREE.Mesh[] = [], edges: THREE.LineSegments[] = [];
+  for (const side of signs) {
+    const outline: [number, number][] = [[0, -backT / 2], [backWidth / 2, -backT / 2],
+    [backWidth / 2, backT / 2], [.0014, backT / 2], [0, backT / 2 - .0007]];
+    if (side < 0) { outline.forEach(pt => { pt[0] = -pt[0]; }); outline.reverse(); }
+    const geo = createPanelGeometry(outline, backHeight, backBores.filter(b => Math.sign(b.mouth[0]) === side));
+    const leaf = buildPanelPart(id, geo, mat, p.edge);
+    if (side > 0) { leaf.group.position.z = backT / 2; group.hinge.add(leaf.group); }
+    else group.add(leaf.group);
+    meshes.push(...leaf.meshes); edges.push(...leaf.edges);
+  }
+  mat.dispose();
+  return finalizeBuiltPart(id, { group, meshes, edges }, true);
+});
+holes.set(F.id, backBores);
+const pegRows = Array.from({ length: 59 }, (_, i) => .128 + i * .032);
+const shelfYs = [8, 18, 38, 48].map(i => pegRows[i]);
+const shelves = shelfYs.map((y, i) => board('G', 'shelf-' + (i + 1), [0, y + .0025 + half, .007], 9,
+  () => new THREE.BoxGeometry(inside * 2 - .002, thickness, .256)));
+function drill(owner: PartSpec, world: Vec3, axis: PanelBore['axis'], side: Sign, radius: number, reach: number) {
+  const mouth = world.map((v, i) => v - owner.assembledPos[i]) as Vec3;
+  holes.get(owner.id)!.push({ mouth, axis, side, profile: [[0, radius], [reach, radius], [reach, 0]] });
+}
+function shortDrill(owner: PartSpec, world: Vec3, axis: PanelBore['axis'], side: Sign, r: number) {
+  holes.get(owner.id)!.push({ mouth: world.map((v, i) => v - owner.assembledPos[i]) as Vec3, axis, side, profile: [[0, r]] });
+}
+function turned(profile: [number, number][], n = 12) {
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n);
+}
+function ring(outer: number, inner: number, t: number) {
+  const shape = new THREE.Shape(), hole = new THREE.Path();
+  shape.absarc(0, 0, outer, 0, 2 * Math.PI, false); hole.absarc(0, 0, inner, 0, 2 * Math.PI, true); shape.holes.push(hole);
+  return new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 8 }).rotateX(-quarter).translate(0, -t / 2, 0);
+}
+function metalPart(id: string, geo: THREE.BufferGeometry, p: StudioMaterialPalette) {
+  return buildPanelPart(id, geo, p.metal, p.edge, false);
+}
+/** Open cross recess with a recessed metal floor, on the exposed end of a turned shaft. */
+function drivenFastener(id: string, p: StudioMaterialPalette, profile: [number, number][], faceY: number, face: Sign, r: number) {
+  const depth = .00065, shape = new THREE.Shape(), slot = new THREE.Path();
+  shape.absarc(0, 0, r, 0, 2 * Math.PI, false);
+  const a = r * .16, b = r * .63;
+  const points = [[-a, b], [a, b], [a, a], [b, a], [b, -a], [a, -a], [a, -b], [-a, -b], [-a, -a], [-b, -a], [-b, a], [-a, a]];
+  points.forEach(([x, y], i) => i === 0 ? slot.moveTo(x, y) : slot.lineTo(x, y));
+  slot.closePath(); shape.holes.push(slot);
+  const head = new THREE.ExtrudeGeometry(shape, { depth, curveSegments: 8, bevelEnabled: false })
+    .rotateX(-face * quarter).translate(0, faceY - face * depth, 0);
+  const shaft = turned(profile);
+  const cap = mergeVertices(head, .000001);
+  const geo = mergeGeometries([shaft, cap]);
+  shaft.dispose(); head.dispose(); cap.dispose();
+  const result = metalPart(id, geo, p);
+  return result;
+}
+function hardware(key: Fastener, suffix: string, owner: PartSpec, pos: Vec3, rot: Vec3, step: number,
+  make: (p: StudioMaterialPalette, id: string) => BuiltPartObject, extra: Partial<PartSpec> = {}) {
+  const spec = register(key, suffix, pos, rot, step, make, { trayGroup: key, ...extra });
+  owners.set(spec.id, owner);
+  return spec;
+}
+const ad = [A, B, C, kick];
+for (const [i, boardPart] of ad.entries()) {
+  for (const [j, side] of signs.entries()) {
+    const sidePart = sideBoards[j], inward = -side as Sign;
+    for (const [k, end] of signs.entries()) {
+      // The narrow vertical plinth receives two dowels one above the other.
+      const y = boardPart.assembledPos[1] + (boardPart === kick ? end * .016 : 0);
+      const z = boardPart === kick ? kickZ : end * .104;
+      const joint: Vec3 = [side * inside, y, z];
+      drill(boardPart, joint, 'x', side, .00415, .0155);
+      drill(sidePart, joint, 'x', inward, .00415, .0155);
+      hardware('dowel', `dowel-${i}-${j}-${k}`, boardPart, joint, [0, 0, side * quarter], 0,
+        (p, id) => finalizeBuiltPart(id, createDowelGroup(p.dowel, p.edge, .030, .004), false, true),
+        { ikeaCode: '#101350', approachOffset: [side * .055, 0, 0], explodeOffset: [side * .13, 0, 0] });
+      if (boardPart === kick) continue;
+      const boltZ = end * .063;
+      // The shoulder sits on the gable; 10 mm threads in, 24 mm enters the shelf.
+      const seat: Vec3 = [side * inside, y, boltZ];
+      drill(sidePart, seat, 'x', inward, .0031, .0105);
+      drill(boardPart, seat, 'x', side, .0037, .025);
+      hardware('cam-bolt', `bolt-${i}-${j}-${k}`, sidePart, seat, [0, 0, side * quarter], 1,
+        (p, id) => drivenFastener(id, p, [[0, -.010], [.0024, -.010], [.003, -.008], [.0025, -.007], [.003, -.006],
+        [.0025, -.005], [.003, -.004], [.0025, -.003], [.003, -.002], [.0034, 0], [.0028, .002], [.0028, .016],
+        [.0018, .018], [.0018, .021], [.0033, .021], [.0033, .02335], [0, .02335]], .024, 1, .0033),
+        { ikeaCode: '#118331', screwAxis: 'y', approachOffset: [inward * .065, 0, 0], explodeOffset: [inward * .11, 0, 0] });
+      const camFace: Sign = boardPart === C ? 1 : -1;
+      const camPos: Vec3 = [side * (inside - .0215), y + camFace * half, boltZ];
+      drill(boardPart, camPos, 'y', camFace, .0076, .013);
+      const step = side === 1 ? 5 : boardPart === A ? 4 : 3;
+      hardware('cam-lock', `lock-${i}-${j}-${k}`, boardPart, camPos, [camFace === 1 ? 0 : halfTurn, 0, 0], step,
+        (p, id) => {
+          const cam = createCamLockGroup(p.metal, p.socket, p.edge, .0075);
+          // The reference arrow at -Z points along the connecting bolt.
+          cam.group.children.forEach(obj => {
+            obj.position.y *= 1.53;
+            obj.scale.y *= 1.53;
+            obj.rotateY(-side * quarter);
+          });
+          return finalizeBuiltPart(id, cam, false);
+        }, { ikeaCode: '#119030', screwAxis: 'y', approachOffset: [0, camFace * .065, 0], explodeOffset: [0, camFace * .13, 0] });
+    }
+  }
+}
+const pinZs = [-.092, .092];
+for (const [j, side] of signs.entries()) {
+  const sidePart = sideBoards[j];
+  for (const y of pegRows) for (const z of pinZs) drill(sidePart, [side * inside, y, z], 'x', -side as Sign, .00265, .0085);
+  for (const [i, y] of shelfYs.entries()) for (const [k, z] of pinZs.entries()) {
+    hardware('shelf-pin', `peg-${i}-${j}-${k}`, sidePart, [side * inside, y, z], [0, 0, side * quarter], 8,
+      (p, id) => metalPart(id, turned([[0, -.008], [.0023, -.008], [.0025, -.007], [.0025, .007], [.002, .008], [0, .008]]), p),
+      { approachOffset: [-side * .045, 0, 0] });
+  }
 }
 
-function buildParts() {
-  const palette = createStudioMaterialPalette();
-  const result = new Map<string, BuiltPartObject>();
-  const add = (id: string, geometry: THREE.BufferGeometry) => {
-    result.set(id, buildPanelPart(id, geometry, palette.matteWhite, palette.edge));
-  };
-  for (const [id, inner] of [[leftId, 1], [rightId, -1]] as const) {
-    const outer = inner === 1 ? -1 : 1;
-    const holes: PanelBore[] = bolts.filter(({ side }) => side === outer).flatMap(({ y, z }): PanelBore[] => [
-      {
-        mouth: [outer * halfPanel, y - height / 2, z], axis: 'x', side: outer,
-        profile: [[0, 0.0067], [0.0043, 0.0067], [0.0043, 0.004], [panel, 0.004]],
-      },
-      { mouth: [inner * halfPanel, y - height / 2, z], axis: 'x', side: inner, profile: [[0, 0.004]] },
-    ]);
-    for (const dowel of dowels.filter(({ side }) => side === outer)) {
-      holes.push(bore([inner * halfPanel, dowel.y - height / 2, dowel.z], inner, 0.0045, 0.0145));
-    }
-    for (const pinY of pegRows) {
-      for (const z of pegZs) {
-        holes.push(bore([inner * halfPanel, pinY - height / 2, z], inner, 0.0032, 0.0085));
-      }
-    }
-    // The bottom 55 mm stops short of the wall to clear a skirting board.
-    const relief = 0.055;
-    const upper = createPanelGeometry(grooveProfile(inner), height - relief,
-      holes.filter(h => h.mouth[1] >= relief - height / 2).map(h => ({
-        ...h, mouth: [h.mouth[0], h.mouth[1] - relief / 2, h.mouth[2]],
-      }))).translate(0, relief / 2, 0);
-    const lowerCenter = (relief - height) / 2;
-    const setback = 0.025;
-    const lower = createPanelGeometry(rectangularOutline(panel, depth - setback), relief,
-      holes.filter(h => h.mouth[1] < relief - height / 2).map(h => ({
-        ...h, mouth: [h.mouth[0], h.mouth[1] - lowerCenter, h.mouth[2] - setback / 2],
-      }))).translate(0, lowerCenter, setback / 2);
-    add(id, mergeGeometries([upper, lower]));
-    upper.dispose();
-    lower.dispose();
-  }
-  const rotation = new THREE.Euler(0, 0, Math.PI / 2);
-  const screwReceivers = (key: string, y: number, z: number) => bolts
-    .filter((bolt) => bolt.key === key)
-    .map(({ side, y: py, z: pz }) => bore([side * insideX, py - y, pz - z], side, 0.004, 0.029));
-  const dowelReceivers = (key: string, y: number, z: number) => dowels
-    .filter((dowel) => dowel.key === key)
-    .map(({ side, y: py, z: pz }) => bore([side * insideX, py - y, pz - z], side, 0.0045, 0.0145));
-  add(bottomId, createPanelGeometry(grooveProfile(1), insideX * 2, [
-    ...screwReceivers('bottom', bottomY, 0),
-    ...dowelReceivers('base', bottomY, 0),
-  ], { rotation }));
-  add(topId, createPanelGeometry(grooveProfile(-1), insideX * 2, screwReceivers('top', topY, 0), { rotation }));
-  add(fixedId, createPanelGeometry(rectangularOutline(insideX * 2, shelfDepth), panel, screwReceivers('fixed', fixedY, shelfZ)));
-  add(kickId, createPanelGeometry(rectangularOutline(insideX * 2, panel), kickY * 2, dowelReceivers('kick', kickY, kickZ)));
-  add(backId, new THREE.BoxGeometry(backWidth, backTop - backBottom, 0.0035));
+const nailSites: [number, number][] = [];
+for (let i = 0; i < 5; i++) nailSites.push([-.31 + i * .155, backTop - .002]);
+for (const side of signs) for (let i = 0; i < 5; i++) nailSites.push([side * (inside + .0025), .2 + i * .413]);
+for (const x of [-.25, 0, .25]) nailSites.push([x, levels.B]);
+for (const [i, [x, y]] of nailSites.entries()) {
+  hardware('nail', 'nail-' + i, F, [x, y, backZ - backT / 2], [quarter, 0, 0], 6, (p, id) =>
+    metalPart(id, turned([[0, -.0008], [.0017, -.0008], [.0019, -.0004], [.0019, 0], [.0008, 0],
+    [.0008, .0175], [0, .0192]], 10), p), { approachOffset: [0, 0, -.06], explodeOffset: [0, 0, -.12] });
+}
 
-  for (const { id, pegs } of shelves) {
-    add(id, new THREE.BoxGeometry(insideX * 2 - 0.002, panel, shelfDepth));
-    for (const peg of pegs) {
-      result.set(peg.id, finalizeBuiltPart(peg.id, createDowelGroup(palette.metal, palette.edge, 0.016, pegRadius), false));
+const bracketT = .0016, topUnder = levels.A - half, bracketBack = backZ + backT / 2;
+function perforatedLeaf(w: number, h: number, r: number) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2, -h / 2); shape.lineTo(w / 2, -h / 2); shape.lineTo(w / 2, h / 2); shape.lineTo(-w / 2, h / 2); shape.closePath();
+  const hole = new THREE.Path(); hole.absarc(0, 0, r, 0, 2 * Math.PI, true); shape.holes.push(hole);
+  return new THREE.ExtrudeGeometry(shape, { depth: bracketT, bevelEnabled: false, curveSegments: 8 });
+}
+for (const [i, side] of signs.entries()) {
+  const x = side * .342, screwZ = bracketBack + .015;
+  const bracket = hardware('wall-bracket', 'bracket-' + i, A, [x, topUnder, bracketBack], zero, 7, (p, id) => {
+    const top = perforatedLeaf(.018, .030, .0023).rotateX(quarter).translate(0, 0, .015);
+    const rear = perforatedLeaf(.018, .030 - bracketT, .0035).translate(0, -(.030 + bracketT) / 2, 0);
+    const shape = mergeGeometries([top, rear]); top.dispose(); rear.dispose();
+    return metalPart(id, shape, p);
+  });
+  const boltY = topUnder - bracketT - .001;
+  hardware('washer', 'washer-top-' + i, bracket, [x, topUnder - bracketT - .0005, screwZ], zero, 7,
+    (p, id) => metalPart(id, ring(.008, .0021, .001), p));
+  const wallY = topUnder - (.030 + bracketT) / 2;
+  hardware('washer', 'washer-wall-' + i, bracket, [x, wallY, bracketBack + bracketT + .0005], [quarter, 0, 0], 7,
+    (p, id) => metalPart(id, ring(.008, .0036, .001), p));
+  for (const face of signs) shortDrill(F, [x, wallY, backZ + face * backT / 2], 'z', face, .0036);
+  drill(A, [x, topUnder, screwZ], 'y', -1, .00185, .014);
+  hardware('screw', 'bracket-screw-' + i, bracket, [x, boltY, screwZ], zero, 7, (p, id) =>
+    drivenFastener(id, p, [[0, -.00115], [.0034, -.00115], [.0034, -.0007], [.002, 0], [.00175, 0], [.00175, .012], [0, .014]], -.0018, -1, .0034),
+    { screwAxis: 'y', approachOffset: [0, -.05, 0] });
+}
+
+const list = (key: Code | Fastener) => groups.get(key)!;
+const ids = (ps: PartSpec[]) => ps.map(p => p.id);
+const parts = entries.map(e => e.spec);
+const tools: PrepGuide['tools'] = [
+  {
+    id: 'phillips', name: '十字螺丝刀', iconKind: 'screwdriver', required: true,
+    workaround: '普通家用 PH2 十字螺丝刀即可，不要用电动起子高速硬拧偏心轮，以免崩牙。'
+  },
+  {
+    id: 'hammer', name: '铁锤或橡胶槌', iconKind: 'hammer', required: true,
+    workaround: '没有锤子时，可垫一本厚杂志用重物手柄轻敲木销，钉背板时仍建议用普通小铁锤。'
+  },
+  {
+    id: 'cardboard', name: '铺地纸箱/软垫', iconKind: 'panel-wide', required: false,
+    workaround: '直接把拆开的宜家外包装瓦楞纸箱摊平在地上即可，既护地板又护板面。'
+  },
+];
+const checklist: UnpackChecklistItem[] = (Object.keys({ ...boardInfo, ...hardwareInfo }) as (Code | Fastener)[]).map(key => {
+  const members = list(key), first = members[0];
+  return {
+    id: key, code: first.partCode, name: first.name, spec: first.specDetail!, qty: members.length,
+    iconKind: first.iconKind!, partIds: ids(members), isHardware: first.category === 'hardware'
+  };
+});
+function pose(pos: Vec3, rot: Vec3 = zero): PartPose { return { pos, rot }; }
+function matrix(p: PartPose) {
+  return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...p.rot)).setPosition(...p.pos);
+}
+function readPose(m: THREE.Matrix4): PartPose {
+  const e = new THREE.Euler().setFromRotationMatrix(m);
+  return pose(new THREE.Vector3().setFromMatrixPosition(m).toArray(), [e.x, e.y, e.z]);
+}
+function assembled(p: PartSpec) { return pose(p.assembledPos, p.assembledRot); }
+function faceUp(side: Sign): Vec3 {
+  const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, -side, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-side, 0, 0)));
+  return [e.x, e.y, e.z];
+}
+function unpack(p: PartSpec, pos: Vec3, rot: Vec3 = zero) { p.unpackPos = pos; p.unpackRot = rot; }
+for (const [i, p] of sideBoards.entries()) unpack(p, [-1.35 + i * .316, half, 0], faceUp(signs[i]));
+for (const [i, p] of ad.entries()) unpack(p, [-.475, half, -.76 + i * .34], p === kick ? [quarter, 0, 0] : zero);
+unpack(F, [.328 + backWidth / 4, backT / 2, 0], [quarter, 0, 0]);
+for (const [i, p] of shelves.entries()) unpack(p, [1.14, half, -.77 + i * .31]);
+for (const [i, key] of (Object.keys(hardwareInfo) as Fastener[]).entries()) {
+  for (const [j, p] of list(key).entries()) {
+    // Long fittings lie horizontally inside eight separate inventory lanes.
+    const r = key === 'dowel' ? .004 : key === 'cam-bolt' ? .0034 : key === 'nail' ? .0019 : key === 'shelf-pin' ? .0025 : .0035;
+    const x = -.83 + (i % 4) * .195 + (j % 4) * .042;
+    const z = .42 + Math.floor(i / 4) * .26 + Math.floor(j / 4) * .043;
+    if (key === 'wall-bracket') unpack(p, [x, .030, z]);
+    else if (key === 'washer') unpack(p, [x, .0005, z]);
+    else if (key === 'cam-lock') unpack(p, [x, .0075 * 1.04 * 1.53, z]);
+    else unpack(p, [x, r, z], [quarter, 0, 0]);
+  }
+}
+
+const upright = pose(zero);
+const sideDown = pose([H / 2, W / 2, 0], [0, 0, quarter]);
+const faceDown = pose([0, D / 2, -H / 2], [quarter, 0, 0]);
+type Overrides = Record<string, PartPose>;
+// Move the owner and its installed hardware as a rigid subassembly. Store poses
+// in stage-local coordinates, including the insertion direction used by build.
+function placeFamily(output: Overrides, owner: PartSpec, world: PartPose, stage: PartPose, step: number) {
+  const transform = matrix(stage).invert().multiply(matrix(world)).multiply(matrix(assembled(owner)).invert());
+  for (const p of parts) {
+    if (p !== owner && (owners.get(p.id) !== owner || p.stepIndex > step)) continue;
+    const placement = readPose(transform.clone().multiply(matrix(assembled(p))));
+    const approach = new THREE.Vector3(...p.approachOffset).applyMatrix3(new THREE.Matrix3().setFromMatrix4(transform));
+    output[p.id] = { ...placement, approachOffset: p === owner ? [0, 0, 0] : approach.toArray() };
+  }
+}
+const prep: Overrides = {}, screwPrep: Overrides = {};
+for (const [i, p] of ad.entries()) {
+  const lay = pose([.38, half, -.53 + i * .34], p === kick ? [quarter, 0, 0] : zero);
+  placeFamily(prep, p, lay, upright, 0); placeFamily(screwPrep, p, lay, upright, 1);
+}
+for (const [i, p] of sideBoards.entries()) placeFamily(screwPrep, p, pose([-.66 + i * .33, half, 0], faceUp(signs[i])), upright, 1);
+function lyingStep(index: number): Overrides {
+  const result: Overrides = {};
+  if (index < 4) placeFamily(result, A, pose([.55, half, .52]), sideDown, index);
+  if (index < 5) placeFamily(result, sideBoards[1], pose([0, half, -.48], [0, 0, -quarter]), sideDown, index);
+  if (index === 2) result[sideBoards[0].id] = { ...assembled(sideBoards[0]), approachOffset: zero };
+  const installing = index === 2 ? [kick, C, B] : index === 4 ? [A] : index === 5 ? [sideBoards[1]] : [];
+  for (const p of installing) {
+    result[p.id] = { ...assembled(p), approachOffset: [.14, 0, 0] };
+    for (const fastener of parts.filter(f => owners.get(f.id) === p && f.stepIndex < index)) {
+      result[fastener.id] = { ...assembled(fastener), approachOffset: [.14, 0, 0] };
     }
-  }
-  for (const { id } of bolts) {
-    result.set(id, finalizeBuiltPart(id, buildCamFastener(palette, 0.042), false));
-  }
-  for (const { id } of dowels) {
-    result.set(id, finalizeBuiltPart(id, createDowelGroup(palette.dowel, palette.edge, 0.028), false, true));
   }
   return result;
 }
+const buildTasks: BuildTask[] = [];
+function task(step: number, key: string, ps: PartSpec[], interaction: BuildTask['interaction'], label: string, hint: string) {
+  buildTasks.push({
+    id: 'billy-' + key, label, sublabel: hint, primaryPartId: ps[0].id, partIds: ids(ps),
+    guideStepIndex: step, interaction, needsAlignment: interaction === 'snap' || interaction === 'slide-track',
+    ...(interaction === 'tap-hammer' ? { tapCount: 3 } : {})
+  });
+}
+const dowels = list('dowel'), bolts = list('cam-bolt'), locks = list('cam-lock'), nails = list('nail');
+const brackets = list('wall-bracket'), washers = list('washer'), screws = list('screw'), pins = list('shelf-pin');
+const locksAt = (n: number) => locks.filter(p => p.stepIndex === n);
+task(0, 'tap-board-ends', dowels, 'tap-hammer', '敲入十六枚木销', '沿端孔轴线轻敲，每块板装四枚');
+task(1, 'thread-gables', bolts, 'screw', '安装左右侧板螺杆', '垂直起牙，拧到肩部贴面');
+task(2, 'lay-left', [sideBoards[0]], 'snap', '铺好左侧板', '让已装好的螺杆朝上');
+for (const p of [kick, C, B]) task(2, 'seat-' + p.id, [p], 'snap', '插装' + p.name, '对齐端孔，双手平行下压');
+task(3, 'lock-left', locksAt(3), 'cam-lock', '锁住底板与中板左端', '箭头先朝杆头，顺时针旋到止点');
+task(4, 'seat-top', [A], 'snap', '插入顶板', '顶板背槽与侧板后沿齐平');
+task(4, 'lock-top', locksAt(4), 'cam-lock', '锁住顶板左端', '分别旋紧前后两个偏心轮');
+task(5, 'close-right', [sideBoards[1]], 'snap', '盖合右侧板', '两人扶好长板，依次对齐各个孔口');
+task(5, 'lock-right', locksAt(5), 'cam-lock', '锁住右侧六处接头', '从底板开始逐对收紧');
+task(6, 'lay-back', [F], 'slide-track', '铺入折叠背板', '展开中缝，使四边落进后槽');
+task(6, 'nail-back', nails, 'tap-hammer', '钉牢背板', '顶边、两侧及中横板依次落钉');
+task(7, 'fit-brackets', brackets, 'snap', '放入左右角码', '角码短边贴紧顶板下表面');
+task(7, 'fit-washers', washers, 'snap', '对齐四片垫片', '每个角码的两个孔位各配一片');
+task(7, 'fasten-brackets', screws, 'screw', '拧紧角码固定螺丝', '用十字起子固定柜体端');
+task(8, 'insert-pins', pins, 'click-latch', '插入层板托钉', '按每层四枚分组，对准同一排孔');
+for (const [i, p] of shelves.entries()) task(9, 'insert-shelf-' + i, [p], 'snap', '放入第 ' + (i + 1) + ' 块活动搁板', '托住前缘，缓缓放低至四个承托点');
 
+function need(ps: PartSpec[]): StepNeedItem[] {
+  const rows: StepNeedItem[] = [];
+  for (const item of checklist) {
+    const matches = ps.filter(p => item.partIds.includes(p.id));
+    if (matches.length) rows.push({
+      iconKind: item.iconKind, code: item.code, name: item.name, spec: item.spec,
+      qty: String(matches.length), highlightPartIds: ids(matches)
+    });
+  }
+  return rows;
+}
+const tool = (index: number): StepNeedItem => ({ iconKind: tools[index].iconKind, name: tools[index].name, qty: '1' });
+function point(p: PartSpec, over: Overrides): Vec3 { return over[p.id]?.pos ?? p.assembledPos; }
+function callout(p: PartSpec, text: string, over: Overrides, family: PartSpec[] = [p]) {
+  return { id: p.id, text, pos: point(p, over), partIds: ids(family) };
+}
+
+// Fit projected extents of the actual staged parts, including prepped pieces set aside.
+function boundsOf(p: PartSpec): Vec3 {
+  switch (p.partCode) {
+    case 'A': case 'C': return [2 * inside, thickness, D];
+    case 'B': return [2 * inside, thickness, .27];
+    case 'D': return [2 * inside, .063, thickness];
+    case 'E': return [thickness, H, D];
+    case 'F': return [backWidth, backHeight, backT];
+    case 'G': return [2 * inside - .002, thickness, .256];
+    default: return [.06, .06, .06]; // Includes the offset tips of shafts and bracket leaves.
+  }
+}
+function frame(ps: PartSpec[], placement: (p: PartSpec) => PartPose, stage: PartPose, direction: Vec3) {
+  const vertices: THREE.Vector3[] = [];
+  for (const p of ps) {
+    const dims = boundsOf(p), m = matrix(stage).multiply(matrix(placement(p)));
+    for (const x of signs) for (const y of signs) for (const z of signs)
+      vertices.push(new THREE.Vector3(x * dims[0] / 2, y * dims[1] / 2, z * dims[2] / 2).applyMatrix4(m));
+  }
+  const center = new THREE.Box3().setFromPoints(vertices).getCenter(new THREE.Vector3());
+  const forward = new THREE.Vector3(...direction).normalize();
+  const right = new THREE.Vector3(0, 1, 0).cross(forward).normalize(), up = forward.clone().cross(right);
+  const aperture = Math.tan(THREE.MathUtils.degToRad(17.5)) * .80;
+  let distance = 0;
+  for (const v of vertices) {
+    v.sub(center);
+    distance = Math.max(distance, v.dot(forward) + Math.max(Math.abs(v.dot(up)), Math.abs(v.dot(right)) / .72) / aperture);
+  }
+  return { cameraPos: forward.multiplyScalar(distance).add(center).toArray(), cameraTarget: center.toArray() };
+}
+const unpackView = frame(parts, p => pose(p.unpackPos!, p.unpackRot!), upright, [.09, 2.8, 1]);
+const prepGuide: PrepGuide = {
+  tools, checklist, floorSpace: '3 × 2 米空地', people: '1–2 人（立起时建议两人）',
+  notInBoxNote: '不含上墙用膨胀栓与墙钉，请按家中墙体（砖墙/石膏板/混凝土）另行选配。',
+  unpackCameraPos: unpackView.cameraPos, unpackCameraTarget: unpackView.cameraTarget,
+  unpackCallouts: (Object.keys(boardInfo) as Code[]).map(code => {
+    const ps = list(code), p = ps[0], pos = [...p.unpackPos!] as Vec3; pos[1] += .04;
+    if (code === 'F') pos[0] -= backWidth / 4;
+    return { id: code, text: ps.length > 1 ? code + ' ' + ps.length + '×' : code, pos, partIds: ids(ps) };
+  }),
+};
+
+const steps: StepSpec[] = [];
+type GuideText = [title: string, description: string, tip: string, undoTitle: string, undoDescription: string, undoTip: string];
+type Detail = Pick<StepSpec, 'hardwareBadge' | 'loupe' | 'caution' | 'callouts'>;
+function guide(text: GuideText, active: PartSpec[], needs: StepNeedItem[], remaining: number, stage: PartPose, over: Overrides, detail: Detail = {}) {
+  const index = steps.length;
+  const [title, description, tip, disassembleTitle, disassembleDescription, disassembleTip] = text;
+  const movingWithOwner = index >= 2 && index <= 5 ? parts.filter(p =>
+    p.category === 'hardware' && p.stepIndex < index && active.includes(owners.get(p.id)!)
+    && over[p.id]?.approachOffset?.[0] === .14) : [];
+  const current = [...active, ...movingWithOwner];
+  const visible = parts.filter(p => p.stepIndex <= index);
+  // An explicit override table is the viewport's visibility list. Retain every
+  // previously installed component, including its prepared pose when set aside.
+  for (const p of visible) {
+    if (!over[p.id] && !active.includes(p)) over[p.id] = assembled(p);
+  }
+  const camera = frame(visible, p => over[p.id] ?? assembled(p), stage,
+    index < 2 ? [.35, 1.55, 1] : index < 7 ? [.48, 1.02, 1.45] : [.59, .26, 1]);
+  steps.push({
+    index, title, description, tip, disassembleTitle, disassembleDescription, disassembleTip,
+    partIds: ids(current), stagePose: stage, partOverrides: over, needItems: needs, estimatedMinutesLeft: remaining,
+    hardwareSummary: needs.filter(n => n.qty).map(n => n.name + ' × ' + n.qty).join(' · '), ...camera, ...detail
+  });
+}
+const badge = (key: Fastener, count: number) => ({ iconKind: key, count });
+guide(['敲入四块板的端部木销', '将 A、B、C、D 摊平，每块板的两端各装两枚木销。', '握住木销轻敲，露出约一半长度即可。',
+  '收好板端木销', '手捏松动的木销，沿孔轴拔出后装袋。', '紧固的木销可以留在板内，搬运时包住凸出的端头。'],
+  [...ad, ...dowels], [...need([...ad, ...dowels]), tool(1), tool(2)], 40, upright, prep, {
+  hardwareBadge: badge('dowel', 16), loupe: { kind: 'dowel-tap', anchorPos: point(dowels[0], prep), caption: '板端木销留出约 15 mm' },
+  caution: { icon: 'protect', text: '在地板铺上外箱纸板保护板面' }, callouts: ad.map(p => callout(p, p.partCode!, prep)),
+});
+guide(['给两块侧板装螺杆', '把两块 E 板的内面朝上，在顶、中、底三组孔位各拧入前后两颗螺杆。', '肩部刚贴饰面就停手，两侧各应露出六个杆头。',
+  '从侧板退下螺杆', '将长板内面朝上放稳，用起子逆时针旋出连接杆。', '螺纹退出后用手提走，避免杆头划伤相邻板材。'],
+  [...sideBoards, ...bolts], [...need([...sideBoards, ...bolts]), tool(0)], 35, upright, screwPrep, {
+  hardwareBadge: badge('cam-bolt', 12), loupe: { kind: 'cam-bolt', anchorPos: point(bolts[0], screwPrep), caption: '螺肩贴住侧板内面' },
+  callouts: [callout(sideBoards[0], 'E 2×', screwPrep, sideBoards)],
+});
+const onLeft = lyingStep(2);
+guide(['以左侧板为底拼出柜身', '将左 E 板外面朝下，依次把踢脚板、底板和固定中层板垂直插到连接杆上。', '沿柜后看一眼，底板背槽应与左侧板后口相接。',
+  '垂直提走三块横板', '一人扶稳左侧板，另一人逐块沿木销轴抬起中板、底板和踢脚板。', '先把卸下的板件平放，再拔下一块。'],
+  [sideBoards[0], kick, C, B], need([sideBoards[0], kick, C, B, ...dowels.filter(p => owners.get(p.id) !== A && p.assembledPos[0] < 0),
+  ...bolts.filter(p => p.assembledPos[0] < 0 && p.assembledPos[1] !== levels.A)]), 30, sideDown, onLeft, {
+  callouts: [sideBoards[0], kick, C, B].map(p => callout(p, p.partCode!, onLeft)),
+});
+guide(['锁紧左端四个接头', '在底板和中板左端各放入两枚偏心轮。让箭头指向螺杆，再旋至止点。', '起子压在十字槽正中，约半圈即可锁住。',
+  '释放底板和中板左端', '扶住两块横板，逆时针回转四枚锁轮，使杆头可以退出。', '偏心轮松开后若仍留在孔内，可先随板收存。'],
+  locksAt(3), [...need([B, C, sideBoards[0], ...locksAt(3)]), tool(0)], 26, sideDown, lyingStep(3), {
+  hardwareBadge: badge('cam-lock', 4), loupe: { kind: 'cam-lock', anchorPos: locksAt(3)[0].assembledPos },
+  caution: { icon: 'align', text: '箭头朝向螺杆放入偏心轮，再顺时针拧紧至卡停' },
+});
+guide(['接上顶板', '将 A 板的后槽对齐左侧板后沿，压紧接缝后装入并旋紧两枚锁轮。', '用手托住顶板外端，直到两个杆头都已锁住。',
+  '抬离顶板', '松开左端前后两枚锁轮，双手沿螺杆轴平行提起 A 板。', '把顶板放在纸板上，保护带背槽的薄边。'],
+  [A, ...locksAt(4)], [...need([A, sideBoards[0], ...locksAt(4)]), tool(0)], 22, sideDown, lyingStep(4), {
+  hardwareBadge: badge('cam-lock', 2), callouts: [callout(A, 'A', {})],
+});
+guide(['盖合右侧板', '两人托住右 E 板，令六颗螺杆、八枚木销同时对孔，平稳落合后锁紧六枚偏心轮。', '先检查四条接缝是否齐平，再交替收紧前后锁轮。',
+  '打开右侧板', '柜体侧卧后，先释放右端六枚锁轮，再一起平抬整块侧板。', '长板离开木销前保持水平，避免撬坏端孔。'],
+  [sideBoards[1], ...locksAt(5)], [...need([sideBoards[1], ...ad, ...bolts.filter(p => p.assembledPos[0] > 0), ...dowels.filter(p => p.assembledPos[0] > 0), ...locksAt(5)]), tool(0)], 18, sideDown, lyingStep(5), {
+  hardwareBadge: badge('cam-lock', 6), caution: { icon: 'two-people', text: '下一步翻面与立起书架时建议两人配合' },
+});
+F.approachOffset = [0, 0, -.15];
+guide(['翻面铺背板，校方后落钉', '两人将柜体正面朝下，展开 F 板铺进后槽。顶边五钉、两侧各五钉、中横板三钉。', '先定对角两点，再依次落钉；中间三钉须对准固定层板后缘。',
+  '起钉取出薄背板', '将书架正面朝下垫好，在起钉器下垫薄木片，逐颗取出十八枚背钉。', '全部钉子收齐后再抬背板，沿原折痕合拢。'],
+  [F, ...nails], [...need([F, A, B, ...sideBoards, ...nails]), tool(1), tool(2)], 12, faceDown, {}, {
+  hardwareBadge: badge('nail', 18), loupe: { kind: 'back-nail', anchorPos: nails[0].assembledPos },
+  callouts: [callout(F, 'F', {})], caution: { icon: 'align', text: '先量两道对角线确认柜身方正，再沿边线落钉' },
+});
+guide(['扶起柜体，装防倾倒角码', '两人扶起书架并靠墙定位。在顶板下方左右各装一个角码，配好垫片，拧紧柜体端的固定螺丝。', '墙端紧固件需与实际墙体匹配，完成上墙固定后再装搁板。',
+  '解除上墙固定，放倒柜体', '一人始终扶住空柜，另一人解除墙端固定，再取下柜内角码和垫片。', '两人一起将柜体缓缓放倒，切勿拉扯顶板或背板。'],
+  [...brackets, ...washers, ...screws], [...need([A, F, ...brackets, ...washers, ...screws]), tool(0)], 7, upright, {}, {
+  hardwareBadge: badge('wall-bracket', 2), loupe: { kind: 'wall-bracket', anchorPos: brackets[0].assembledPos },
+  caution: { icon: 'wall', text: '务必按墙体材质自备膨胀栓上墙固定，防止书架前倾' },
+});
+guide(['选好四层高度，插入托钉', '在左右侧板上选定四组孔位，每层的前后四孔分别插入一枚托钉。', '沿板边数排孔，核对四角在同一水平线上。',
+  '拔下十六枚托钉', '取空所有活动搁板后，捏住托钉外端，从排孔水平拉出。', '按每层四枚分组收袋，下次可按原高度复装。'],
+  pins, need([...sideBoards, ...pins]), 4, upright, {}, {
+  hardwareBadge: badge('shelf-pin', 16), loupe: { kind: 'shelf-pin', anchorPos: pins[4].assembledPos },
+});
+guide(['安放四块活动搁板', '把 G 板逐层送进柜内，慢慢放到四个支点上。', '轻压每块板的四角，检查有无晃动。',
+  '腾空并抽出活动搁板', '清空柜内物品，双手略抬板前缘，将四块搁板逐块向前抽出。', '在叠放的搁板之间垫纸，避免饰面相互摩擦。'],
+  shelves, need([...shelves, ...pins]), 1, upright, {}, {
+  callouts: [callout(shelves[0], 'G 4×', {}, shelves)],
+});
+
+for (const p of parts) {
+  p.tip = steps[p.stepIndex].tip;
+  p.disassembleTip = steps[p.stepIndex].disassembleTip!;
+}
+const frontView = frame(parts, assembled, upright, [.53, .22, 1]);
 export const billyModel: FurnitureModelDefinition = {
   meta: {
-    id: 'billy', series: 'BILLY', cnName: '毕利 书架', articleNumber: '005.220.47',
-    subtitle: '哑光白 · 六格书架 · 四块活动搁板', category: 'shelf', categoryLabel: '书架与搁架',
-    dimensions: '80 × 28 × 202 cm', materialSummary: '哑光白饰面 · 薄背板 · 金属层板托钉',
-    difficulty: '进阶', estimatedMinutes: 40, partCount: boards.length, hardwareCount: parts.length - boards.length,
-    tagline: '高挑柜身收起背板和踢脚线，四块活动搁板与固定中层板分出六格。',
-    swatchHex: '#F3F1EB', floorRingRadius: 0.56,
-    defaultCameraPos: guidePosition, defaultCameraTarget: guideTarget,
-    heroCameraPos: [2.38, 1.45, 3.12], heroCameraTarget: [0, 1.00, 0],
+    id: 'billy', series: 'BILLY', cnName: '毕利 书架', articleNumber: '005.220.47', category: 'shelf', categoryLabel: '书架与搁架',
+    subtitle: '暖白六格 · 钉装背板演示版', dimensions: '80 × 28 × 202 cm', materialSummary: '白色饰面板、折叠纤维背板、镀锌钢五金',
+    difficulty: '进阶', estimatedMinutes: 40, partCount: 11, hardwareCount: 82, swatchHex: '#F3F1EB', floorRingRadius: .56,
+    tagline: '四块活动搁板沿排孔调高，固定中板与薄背板撑起两米高的柜身。',
+    defaultCameraPos: frontView.cameraPos, defaultCameraTarget: frontView.cameraTarget,
+    heroCameraPos: frontView.cameraPos, heroCameraTarget: frontView.cameraTarget
   },
-  parts, steps, buildTasks, buildParts,
+  parts, steps, buildTasks, prepGuide,
+  buildParts() {
+    const palette = createStudioMaterialPalette();
+    return new Map(entries.map(({ spec, make }) => [spec.id, make(palette)]));
+  },
 };

@@ -6,6 +6,102 @@ export type Vec3 = [number, number, number];
 
 export type VisualStyle = 'matte-wood' | 'line-manual';
 
+export type AppMode = 'unpack' | 'inspect' | 'guide' | 'build';
+
+export type GuideDirection = 'assemble' | 'disassemble';
+
+export interface PartPose {
+  pos: Vec3;
+  rot: Vec3;
+  approachOffset?: Vec3;
+}
+
+export interface StepNeedItem {
+  iconKind: string;
+  code?: string;
+  name: string;
+  spec?: string;
+  qty?: string;
+  highlightPartIds?: string[];
+}
+
+export interface StepCaution {
+  icon: 'protect' | 'two-people' | 'wall' | 'align';
+  text: string;
+}
+
+export type LoupeKind =
+  | 'dowel-tap'
+  | 'cam-bolt'
+  | 'cam-lock'
+  | 'back-nail'
+  | 'wall-bracket'
+  | 'shelf-pin';
+
+export interface StepLoupe {
+  kind: LoupeKind;
+  /** Anchor point in furniture-local space (transformed by stagePose when present) */
+  anchorPos: Vec3;
+  caption?: string;
+}
+
+export interface StageCallout {
+  id: string;
+  text: string;
+  sub?: string;
+  pos: Vec3;
+  partIds?: string[];
+}
+
+export interface PrepToolSpec {
+  id: string;
+  name: string;
+  iconKind: string;
+  required: boolean;
+  workaround: string;
+}
+
+export interface UnpackChecklistItem {
+  id: string;
+  code?: string;
+  name: string;
+  spec: string;
+  qty: number;
+  iconKind: string;
+  partIds: string[];
+  isHardware: boolean;
+}
+
+export interface PrepGuide {
+  floorSpace: string;
+  people: string;
+  tools: PrepToolSpec[];
+  checklist: UnpackChecklistItem[];
+  unpackCameraPos: Vec3;
+  unpackCameraTarget: Vec3;
+  unpackCallouts: StageCallout[];
+  notInBoxNote?: string;
+}
+
+export interface ProjectedPoint {
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+export interface ProjectedStageOverlay {
+  loupeAnchor: ProjectedPoint | null;
+  callouts: Array<{
+    id: string;
+    text: string;
+    sub?: string;
+    partIds?: string[];
+    x: number;
+    y: number;
+    visible: boolean;
+  }>;
+}
+
 export type FurnitureCategory =
   | 'stool'
   | 'table'
@@ -37,6 +133,14 @@ export interface PartSpec {
   trayGroup?: string;
   /** Optional explicit icon key matching PartIconKind */
   iconKind?: string;
+  /** Optional manual letter code, e.g. 'A'..'G' */
+  partCode?: string;
+  /** Optional compact spec detail, e.g. '8 × 30 mm' */
+  specDetail?: string;
+  /** Optional flat-lay position in unpack / Parts checklist view */
+  unpackPos?: Vec3;
+  /** Optional flat-lay rotation in unpack / Parts checklist view */
+  unpackRot?: Vec3;
 }
 
 export interface StepSpec {
@@ -46,11 +150,29 @@ export interface StepSpec {
   description: string;
   disassembleDescription: string;
   tip: string;
+  /** Mode-specific tip for disassembly so assembly notes never leak into disassemble mode */
+  disassembleTip?: string;
   partIds: string[];
   hardwareSummary: string;
   cameraPos: Vec3;
   cameraTarget: Vec3;
   usesAllenKey?: boolean;
+  /** Whole-assembly posture on the floor during this step (e.g. lying flat, face-down, upright) */
+  stagePose?: { pos: Vec3; rot: Vec3 };
+  /** Per-part pose overrides for flat-lay sub-assembly prep steps (e.g. tapping dowels into A/B/C/D) */
+  partOverrides?: Record<string, PartPose>;
+  /** Classic IKEA top-left boxed hardware count badge */
+  hardwareBadge?: { iconKind: string; count: number; label?: string };
+  /** Clean structured 'You need' rows for the docked manual sidebar */
+  needItems?: StepNeedItem[];
+  /** Single quiet inline caution note (replaces cheap alert boxes) */
+  caution?: StepCaution;
+  /** Circular magnifying loupe closeup anchored to a 3D joint */
+  loupe?: StepLoupe;
+  /** Circled A..G callout labels projected onto the 3D stage */
+  callouts?: StageCallout[];
+  /** Optional estimated minutes remaining from this step */
+  estimatedMinutesLeft?: number;
 }
 
 export type BuildInteractionKind =
@@ -73,6 +195,8 @@ export interface BuildTask {
   interaction?: BuildInteractionKind;
   /** Optional tap count for tap-hammer interaction (defaults to 3) */
   tapCount?: number;
+  /** Optional guide step index whose stagePose / partOverrides / loupe / callouts apply in build mode */
+  guideStepIndex?: number;
 }
 
 export interface BuiltPartObject {
@@ -121,6 +245,8 @@ export interface FurnitureModelDefinition {
   steps: StepSpec[];
   buildTasks: BuildTask[];
   buildParts: () => Map<string, BuiltPartObject>;
+  /** Optional real-world unboxing prep guide (Tools with workarounds + flat-lay Parts checklist) */
+  prepGuide?: PrepGuide;
 }
 
 export type FurnitureArchetype =
