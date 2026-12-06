@@ -286,6 +286,27 @@ export type FinishTone =
   | 'steel'
   | 'linen';
 
+export interface ParametricVisualRecipe {
+  legStyle?: 'square' | 'tapered-round' | 'splayed-round' | 'sled-metal' | 't-frame-desk' | 'plinth' | 'casters' | 'pedestal';
+  handleStyle?: 'none' | 'knob' | 'bar' | 'cutout' | 'bevel';
+  topFinish?: FinishTone;
+  accentFinish?: FinishTone;
+  doorStyle?: 'solid' | 'framed-glass' | 'louver' | 'sliding';
+  openBack?: boolean;
+  hasGlass?: boolean;
+  hasLowerShelf?: boolean;
+  hasApron?: boolean;
+  roundedTop?: boolean;
+  hasCableTray?: boolean;
+  hasMonitorRiser?: boolean;
+  chairStyle?: 'dining-slat' | 'dining-solid' | 'armchair-lounge' | 'swivel-office' | 'bar-stool' | 'bench-shoe';
+  shelves?: number;
+  drawers?: number;
+  doors?: number;
+  cols?: number;
+  rows?: number;
+}
+
 export interface ParametricBlueprint {
   archetype: FurnitureArchetype;
   /** Real-world dimensions in centimeters: [width, depth, height] */
@@ -304,6 +325,8 @@ export interface ParametricBlueprint {
   hasLowerShelf?: boolean; // for four-leg-table
   hasBackrest?: boolean; // for seating-chair
   hasArmrests?: boolean; // for seating-chair
+  /** Fine-grained per-item visual recipe overrides */
+  recipe?: ParametricVisualRecipe;
 }
 
 export interface IkeaCatalogItem {

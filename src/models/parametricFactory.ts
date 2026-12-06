@@ -9,6 +9,7 @@ import type {
   IkeaCatalogItem,
   LoupeKind,
   ParametricBlueprint,
+  ParametricVisualRecipe,
   PartPose,
   PartSpec,
   PrepGuide,
@@ -32,6 +33,7 @@ import {
   finishToneToSurfaceKey,
   type StudioMaterialPalette,
 } from '../three/materials';
+import { PARAMETRIC_RECIPES } from '../data/parametricRecipes';
 import { buildCamFastener, createPanelGeometry, rectangularOutline, type PanelBore } from './panelGeometry';
 
 type Axis = 'x' | 'y' | 'z';
@@ -42,6 +44,7 @@ type Profile = {
   rotation?: THREE.Euler;
   bevel?: number;
   faceOutline?: [number, number][];
+  throughSlot?: [number, number][];
 };
 type MeshSpec = { geometry: THREE.BufferGeometry; surface?: Surface; at?: Vec3 };
 type Piece = {
@@ -142,6 +145,8 @@ function localAt(piece: Piece, at: Vec3): Vec3 {
 class Assembly {
   readonly pieces: Piece[] = [];
   readonly stages: Stage[] = [];
+  readonly recipe: ParametricVisualRecipe;
+  readonly topSurface: Surface;
   readonly t: number;
   readonly material: Surface;
   readonly accent?: Surface;
@@ -156,7 +161,9 @@ class Assembly {
     readonly d: number,
     readonly h: number,
   ) {
+    this.recipe = blueprint.recipe ?? {};
     this.material = finishToneToSurfaceKey(blueprint.finish);
+    this.topSurface = this.recipe.topFinish ? finishToneToSurfaceKey(this.recipe.topFinish) : this.material;
     this.accent = blueprint.accentFinish ? finishToneToSurfaceKey(blueprint.accentFinish) : undefined;
     this.shelfSurface = blueprint.hasGlass ? 'glass' : this.material;
     this.supportSurface = this.accent ?? (['birch', 'oak', 'pine', 'walnut', 'bamboo'].includes(this.material) ? 'birchLight' : 'steel');
@@ -234,6 +241,12 @@ class Assembly {
     surface = this.material,
     centerOffset?: Vec3,
   ): Board {
+    if (key === 'top' || key === 'seat') {
+      surface = this.recipe.topFinish && surface !== 'glass' ? this.topSurface : surface;
+      if (this.recipe.roundedTop && !profile) {
+        profile = roundedProfile(size[0], size[2], Math.min(size[0], size[2]) * .16);
+      }
+    }
     const bores: PanelBore[] = [];
     const piece = this.shape(
       key,
@@ -391,6 +404,172 @@ const legs = (w: number, d: number, inset: number) =>
   signs.flatMap((z) => signs.map((x) => ({ x: x * (w / 2 - inset), z: z * (d / 2 - inset) })));
 
 // ---------------------------------------------------------------------------
+// The same mounting footprints serve tables, short cabinet feet, and seat bases.
+// Each assembly has its own bounds so the parts tray can lay it flat correctly.
+function supportSet(a: Assembly, height: number, width = a.w, depth = a.d, key = 'base'): Piece[] {
+  const style = a.recipe.legStyle ?? 'square', surface = a.accent ?? a.material;
+  const metal = a.accent ?? 'metal', tube = Math.min(.031, width * .07, depth * .07, height * .23);
+  const block = (dims: Vec3, pos: Vec3, finish?: Surface): MeshSpec => ({ geometry: beveled(dims), at: pos, surface: finish });
+  const make = (i: number, name: string, size: Vec3, x: number, z: number, meshes: () => MeshSpec[], finish = surface) =>
+    a.shape(key + '-' + i, name, size, [x, height / 2, z], meshes, {
+category: 'leg', iconKind: 'leg',
+      explodeOffset: [Math.sign(x) * a.explodeScale * .62, -a.explodeScale * .35, Math.sign(z) * a.explodeScale * .42],
+      approachOffset: [0, -.09, 0]
+}, finish);
+  if (style === 'pedestal') {
+    const radius = Math.min(width, depth) * .37, plate = Math.min(height * .12, .024);
+    return [make(0, '中央柱座', [radius * 2, height, radius * 2], 0, 0, () => [
+      { geometry: new THREE.CylinderGeometry(radius * .94, radius, plate, 64), at: [0, (-height + plate) / 2, 0] },
+      { geometry: new THREE.CylinderGeometry(radius * .17, radius * .22, height - plate * 2, 32) },
+      { geometry: new THREE.CylinderGeometry(radius * .61, radius * .57, plate, 48), at: [0, (height - plate) / 2, 0] },
+    ])];
+  }
+  if (style === 'plinth') {
+    const w = width * .84, d = depth * .84, t = Math.min(a.t, w / 8, d / 8);
+    return [make(0, '内缩承重底座', [w, height, d], 0, 0, () => [
+      ...signs.map(s => block([t, height, d], [s * (w - t) / 2, 0, 0])),
+      ...signs.map(s => block([w - 2 * t, Math.min(height, .075), t], [0, (-height + Math.min(height, .075)) / 2, s * (d - t) / 2])),
+    ])];
+  }
+  if (style === 'sled-metal' || style === 't-frame-desk') {
+    const rising = style === 't-frame-desk', footD = depth * .84;
+    const postW = Math.min(.085, width * .12), footH = Math.min(height * .13, .035);
+    return signs.map((s, i) => make(i, rising ? '升降立柱钢架' : '雪橇钢管架', [postW, height, footD], s * width * .36, 0, () => [
+      block([postW, footH, footD], [0, (footH - height) / 2, 0]),
+      block([postW, footH, footD], [0, (height - footH) / 2, 0]),
+      ...(rising ? [block([postW * .86, height * .58, postW], [0, -height * .16, 0]),
+      block([postW * .67, height * .50, postW * .78], [0, height * .22, 0])] :
+        signs.map(z => block([tube, height - 2 * footH, tube], [0, 0, z * (footD - tube) / 2]))),
+    ], metal));
+  }
+  const diameter = Math.min(.055, width * .11, depth * .11, height * .40);
+  const flare = style === 'splayed-round' ? Math.min(width, depth, height) * .09 : 0;
+  const castor = style === 'casters', wheelR = Math.min(.031, height * .19, diameter * .68);
+  return legs(width, depth, Math.min(width, depth) * .088 + flare / 2).map(({ x, z }, i) => {
+    const dx = Math.sign(x) * flare, dz = Math.sign(z) * flare, wheelH = castor ? 2.65 * wheelR : 0;
+    const name = { square: '方桌腿', 'tapered-round': '锥形圆腿', 'splayed-round': '外八圆腿', casters: '脚轮支腿' }[style];
+    return make(i, name, [diameter + flare, height, Math.max(diameter, wheelR * 2) + flare], x, z, () => {
+      const straight = height - wheelH;
+      const geometry = style === 'square' ? beveled([diameter, straight, diameter]) :
+        new THREE.CylinderGeometry(diameter / 2, diameter * (castor ? .48 : .31), straight, 28);
+      if (flare) {
+        const positions = geometry.attributes.position;
+        for (let v = 0;v < positions.count;v++) {
+          const f = -positions.getY(v) / straight;
+          positions.setX(v, positions.getX(v) + dx * f); positions.setZ(v, positions.getZ(v) + dz * f);
+        }
+        geometry.computeVertexNormals();
+      }
+      const meshes: MeshSpec[] = [{ geometry, at: [0, wheelH / 2, 0] }];
+      if (castor) meshes.push(
+        { geometry: new THREE.CylinderGeometry(wheelR, wheelR, wheelR * .72, 28).rotateZ(Math.PI / 2), at: [0, wheelR - height / 2, 0], surface: 'rubber' },
+        ...signs.map(s => block([wheelR * .18, wheelR * 1.52, wheelR * .66], [s * wheelR * .45, wheelR * 1.63 - height / 2, 0], metal)),
+        block([diameter * .81, wheelR * .43, diameter * .81], [0, wheelH - wheelR * .2 - height / 2, 0], metal));
+      return meshes;
+    });
+  });
+}
+
+function mountingScrews(a: Assembly, supports: Piece[], contactY: number, prefix: string) {
+  return supports.map((p, i) => {
+    const pos: Vec3 = [p.spec.assembledPos[0], contactY - .004, p.spec.assembledPos[2]];
+    const id = prefix + '-' + i;
+    return a.piece(id, '内六角锁紧螺丝', [.010, .022, .010], pos, palette =>
+      finalizeBuiltPart(a.item.id + '-' + id, createHexScrewGroup(.022, palette.metal, palette.socket, palette.edge), false),
+      {
+category: 'hardware', iconKind: 'screw', screwAxis: 'y', ikeaCode: '#105251', approachOffset: [0, -.08, 0],
+        explodeOffset: [0, -.15, 0], material: '钢'
+});
+  });
+}
+
+function tableFittings(a: Assembly, under: number, top: number) {
+  const { w, d, t } = a, r = a.recipe, pieces: Piece[] = [];
+  if (r.hasApron) {
+    const ht = Math.min(.074, under * .18), width = w * .81, depth = d * .81;
+    pieces.push(a.shape('apron', '桌下围裙横梁', [width, ht, depth], [0, under - ht / 2, 0], () => [
+      ...signs.map(s => box([width, ht, t], [0, 0, s * (depth - t) / 2])),
+      ...signs.map(s => box([t, ht, depth - 2 * t], [s * (width - t) / 2, 0, 0])),
+    ], { category: 'rail', iconKind: 'rail-pair' }, a.accent ?? a.material));
+  }
+  if (r.hasCableTray) {
+    const width = w * .55, depth = Math.min(.12, d * .22), ht = Math.min(.072, under * .18);
+    pieces.push(a.shape('cable-tray', '桌下理线槽', [width, ht, depth], [0, under - ht / 2, -d * .31], () => [
+      box([width, .003, depth], [0, -ht / 2 + .0015, 0]),
+      ...signs.map(s => box([width, ht * .44, .003], [0, -ht * .28, s * (depth - .003) / 2])),
+      ...signs.map(s => box([.003, ht, depth], [s * (width - .003) / 2, 0, 0])),
+    ], { category: 'rail', iconKind: 'rail-pair' }, 'metal'));
+  }
+  if (r.hasMonitorRiser) {
+    const ht = Math.min(.12, under * .17), depth = d * .31, width = w * .70;
+    pieces.push(a.shape('monitor-riser', '显示器增高架', [width, ht, depth], [0, top + ht / 2, -d * .27], () => [
+      { geometry: beveled([width, t, depth]), at: [0, (ht - t) / 2, 0], surface: a.topSurface },
+      ...signs.map(s => box([t, ht - t, depth * .84], [s * width * .42, -t / 2, 0])),
+    ], { iconKind: 'panel-wide' }, a.accent ?? a.material));
+  }
+  if (pieces.length) a.stage('安装桌面附件', '对齐各支承面后依次安装。', '清空附件，托住两端卸下。', '确认各接头贴实。', ...pieces.map(p => task(p, 'x')));
+}
+
+function recipeTable(a: Assembly, roundTray: boolean) {
+  const { w, d, h, t } = a, r = a.recipe, desk = a.blueprint.archetype === 'office-desk';
+  const th = Math.min(desk ? .032 : .038, h * .10);
+  const surfaceY = r.hasMonitorRiser ? h - Math.min(.12, (h - th) * .17 / 1.17) : h;
+  const under = surfaceY - th;
+  const rounded = r.roundedTop ?? roundTray;
+  const oval = rounded && !desk && (roundTray || Math.abs(w - d) < Math.min(w, d) * .30 || r.legStyle === 'pedestal');
+  const profile: Profile = oval ? { outline: Array.from({ length: 80 }, (_, i) => [w * .5 * Math.cos(i * Math.PI / 40), d * .5 * Math.sin(i * Math.PI / 40)]) } :
+    roundedProfile(w, d, Math.min(w, d) * (rounded ? .15 : .012));
+  const grommet = Math.min(.025, w * .04, d * .065);
+  const top = a.board('top', desk ? '长桌面' : '厚桌面', [w, th, d], [0, surfaceY - th / 2, 0], { iconKind: desk ? 'desk' : 'panel-wide' }, profile,
+    () => {
+      const fittings: MeshSpec[] = [];
+      if (r.hasCableTray) fittings.push({
+geometry: new THREE.TorusGeometry(grommet, .002, 8, 32).rotateX(Math.PI / 2),
+        at: [0, th / 2, -d * .32], surface: 'rubber'
+});
+      if (roundTray && rounded) {
+        const rim = new THREE.Shape(), hole = new THREE.Path();
+        rim.absellipse(0, 0, w / 2, d / 2, 0, Math.PI * 2, false, 0);
+        hole.absellipse(0, 0, w / 2 - .004, d / 2 - .004, 0, Math.PI * 2, true, 0);
+        rim.holes.push(hole);
+        fittings.push({
+geometry: new THREE.ExtrudeGeometry(rim, { depth: Math.min(.016, h * .035), bevelEnabled: false, curveSegments: 36 }).rotateX(-Math.PI / 2),
+          at: [0, th / 2, 0], surface: a.accent ?? a.topSurface
+});
+      }
+      return fittings;
+    },
+    a.blueprint.hasGlass ? 'glass' : a.topSurface);
+  if (r.hasCableTray) profile.throughSlot = Array.from({ length: 32 }, (_, i) => [grommet * Math.cos(i * Math.PI / 16), -d * .32 + grommet * Math.sin(i * Math.PI / 16)]);
+  const footprint = oval && r.legStyle !== 'pedestal' ? .80 : 1;
+  const supports = supportSet(a, under, w * footprint, d * footprint);
+  a.stage('放平桌面', '将桌面正面垫在软布上。', '包好桌面边缘。', '先确认支架接合面。', task(top, 'x')).stagePose = { pos: [0, h, 0], rot: [Math.PI, 0, 0] };
+  a.stage('安装桌下支架', '将支架安装面贴合桌底。', '扶住支架后松开连接处。', '各支点同时着地。', task(supports, 'y')).stagePose = { pos: [0, h, 0], rot: [Math.PI, 0, 0] };
+  const mounts = mountingScrews(a, supports, under, 'mount-screw');
+  a.stage('紧固桌面支架', '将接合处的锁紧螺丝依次带入，交替收紧。', '托稳支架后退出螺丝。', '贴紧支架安装面即可。', task(mounts));
+  const n = count(a.blueprint.drawers, 0, 0, 6), doorCount = count(r.doors, 0, 0, 4);
+  if (n) {
+    const dw = w * .83 / n, dh = Math.min(h * .20, .14);
+    const drawers = Array.from({ length: n }, (_, i) => drawer(a, 'drawer-' + i, '抽屉 ' + (i + 1), dw - .004, dh, d * .72, [(i - (n - 1) / 2) * dw, under - dh / 2 - .004, d * .04], a.explodeScale));
+    const runners = a.shape('drawer-guides', '抽屉导轨', [w * .83, dh, d * .72], [0, under - dh / 2, d * .04], () =>
+      Array.from({ length: n + 1 }, (_, i) => box([.007, dh, d * .72], [(i - n / 2) * dw, 0, 0], 'metal')), { category: 'rail', iconKind: 'rail-pair' });
+    a.stage('安装抽屉导轨', '将滑轨贴在桌面下方，再推入抽屉。', '先抽出抽屉，再取下导轨。', '检查轨距。', task(runners), task(drawers, undefined, 'slide-track'));
+  }
+  const ns = count(a.blueprint.shelves, a.blueprint.hasLowerShelf ? 1 : 0, 0, 5);
+  if (ns && a.blueprint.hasLowerShelf !== false) {
+    const shelves = Array.from({ length: ns }, (_, i) => a.board('lower-shelf-' + i, '下层储物板 ' + (i + 1), [w * .80, t, d * .76],
+      [0, under * (i + 1) / (ns + 1) * (n ? .75 : 1), 0], { iconKind: 'panel-wide', ...a.frontOut() }, undefined, undefined, a.shelfSurface));
+    a.stage('滑入下层储物板', '将层板对准支点推入。', '向前抬出各层板。', '确认层板平稳。', task(shelves, undefined, 'slide-track'));
+  }
+  if (r.openBack === false && !doorCount && (n || ns)) {
+    const backH = under * .70;
+    const back = a.board('back', '柜体背板', [w * .78, backH, .005], [0, under - backH / 2, -d * .365], { iconKind: 'back-panel' });
+    a.stage('安放背板', '将背板固定在收纳区后侧。', '清空层板后抽出背板。', '检查后缘齐平。', task(back));
+  }
+  if (doorCount) tableEnclosure(a, doorCount, under * (n ? .65 : .78));
+  tableFittings(a, under, surfaceY);
+}
+
 // Archetype 1: Four-leg Table
 // ---------------------------------------------------------------------------
 function fourLegTable(a: Assembly) {
@@ -508,7 +687,7 @@ function stepStool(a: Assembly) {
     });
     geometry.translate(0, 0, -(treadT - 2 * chamfer) / 2);
     return [{ geometry: geometry.rotateX(-Math.PI / 2) }];
-  }, { iconKind: 'step-top', category: 'step', explodeOffset: [0, a.explodeScale * 0.95, 0] });
+  }, { iconKind: 'step-top', category: 'step', explodeOffset: [0, a.explodeScale * 0.95, 0] }, a.topSurface);
   const pins = [
     a.dowel('tread-dowel-left', sides[0], foot, foot.spec.assembledPos, 'x'),
     a.dowel('tread-dowel-right', foot, sides[1], foot.spec.assembledPos, 'x'),
@@ -701,6 +880,40 @@ function tallBookcase(a: Assembly) {
 // ---------------------------------------------------------------------------
 // Shared Drawer & CaseBox builders
 // ---------------------------------------------------------------------------
+// Fronts use XY outlines so finger notches pass through the actual panel.
+function frontGeometry(w: number, h: number, t: number, style: ParametricVisualRecipe['handleStyle']) {
+  if (style === 'bevel') {
+    const section = new THREE.Shape();
+    const relief = Math.min(t * .82, h * .20);
+    section.moveTo(-t / 2, -h / 2); section.lineTo(t / 2, -h / 2);
+    section.lineTo(t / 2, h / 2 - relief); section.lineTo(t / 2 - relief, h / 2);
+    section.lineTo(-t / 2, h / 2); section.closePath();
+    return new THREE.ExtrudeGeometry(section, { depth: w, bevelEnabled: false })
+      .translate(0, 0, -w / 2).rotateY(-Math.PI / 2);
+  }
+  if (style !== 'cutout') return beveled([w, h, t], .004);
+  const face = new THREE.Shape(), r = Math.min(w * .18, .055), dip = Math.min(h * .23, r * .55);
+  face.moveTo(-w / 2, -h / 2); face.lineTo(w / 2, -h / 2); face.lineTo(w / 2, h / 2);
+  face.lineTo(r, h / 2); face.bezierCurveTo(r * .76, h / 2, r * .75, h / 2 - dip, 0, h / 2 - dip);
+  face.bezierCurveTo(-r * .75, h / 2 - dip, -r * .76, h / 2, -r, h / 2);
+  face.lineTo(-w / 2, h / 2); face.closePath();
+  return new THREE.ExtrudeGeometry(face, { depth: t, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -t / 2);
+}
+
+function handleMeshes(style: ParametricVisualRecipe['handleStyle'], x: number, y: number,
+  z: number, length: number, reach: number, vertical = false): MeshSpec[] {
+  if (style === 'knob') {
+    const radius = Math.min(length / 4, .012);
+    return [{ geometry: new THREE.SphereGeometry(1, 18, 12).scale(radius, radius, reach * .65), at: [x, y, z + reach * .83], surface: 'metal' },
+    box([radius, radius, reach * .53], [x, y, z + reach * .265], 'metal')];
+  }
+  if (style !== 'bar') return [];
+  const width = Math.min(length * .15, .009);
+  return [{ geometry: beveled(vertical ? [width, length, width] : [length, width, width]), at: [x, y, z + reach], surface: 'metal' },
+  ...signs.map(k => box([width * .7, width * .7, reach], [x + (vertical ? 0 : k * length * .37),
+  y + (vertical ? k * length * .37 : 0), z + reach / 2], 'metal'))];
+}
+
 function drawer(
   a: Assembly,
   key: string,
@@ -722,20 +935,17 @@ function drawer(
   const frontZ = depth / 2 - handleD - frontT / 2;
   const bodyZ = -depth / 2 + bodyD / 2;
   const pullW = Math.min(w * 0.36, 0.18);
-  const pullH = Math.min(0.012, height * 0.18);
   return a.shape(
     key,
     name,
     [w, height, depth],
     at,
     () => [
-      { geometry: beveled([w, height, frontT], 0.005), at: [0, 0, frontZ] },
+      { geometry: frontGeometry(w, height, frontT, a.recipe.handleStyle), at: [0, 0, frontZ] },
       box(bottomSize, [0, underside + thin / 2, bodyZ], 'matteWhite'),
       ...signs.map((s) => box([thin, bodyH, bodyD], [s * (bodyW - thin) / 2, underside + thin + bodyH / 2, bodyZ], 'matteWhite')),
       box([bodyW - 2 * thin, bodyH, thin], [0, underside + thin + bodyH / 2, bodyZ - (bodyD - thin) / 2], 'matteWhite'),
-      // Refined bar pull with standoffs
-      { geometry: beveled([pullW, pullH, handleD * 0.55], 0.0025), at: [0, height * 0.16, depth / 2 - handleD * 0.28], surface: 'metal' },
-      ...signs.map((s) => box([0.007, pullH * 0.75, handleD * 0.55], [s * (pullW * 0.36), height * 0.16, depth / 2 - handleD * 0.72], 'metal')),
+      ...handleMeshes(a.recipe.handleStyle ?? 'bar', 0, height * .16, frontZ + frontT / 2, pullW, handleD),
       // Drawer side runner rails
       ...signs.map((s) => box([0.004, 0.007, bodyD * 0.86], [s * (bodyW / 2 + 0.002), underside + thin + bodyH * 0.45, bodyZ], 'metal')),
     ],
@@ -772,10 +982,10 @@ function caseBox(a: Assembly, floor = 0, railHeights: number[] = [], slideBack =
     [t, hSide, d],
     [s * (w - t) / 2, sidePosY, 0],
     { iconKind: 'panel-tall', ...a.lateral(s) },
-    slideBack ? groove(s === 1 ? -1 : 1) : undefined,
+    slideBack && !a.recipe.openBack ? groove(s === 1 ? -1 : 1) : undefined,
     () => railHeights.map((y) => box([0.0055, 0.008, d * 0.78], [-s * (t / 2 + 0.00275), y - sidePosY, 0], 'metal')),
   ));
-  const back = a.board(
+  const back = a.recipe.openBack ? undefined : a.board(
     'back',
     '柜体背板',
     [span + (slideBack ? 0.008 : 0), hSide, slideBack ? 0.0035 : 0.006],
@@ -809,10 +1019,10 @@ function drawerChest(a: Assembly) {
     return { y: low + height / 2, height, rail: low + thin * 2 + height * 0.72 * 0.45 };
   });
   const shell = caseBox(a, kickH, rows.map(({ rail }) => rail));
-  const plinth = a.board('kick', '内缩前踢脚板', [w - t * 2, kickH, t], [0, kickH / 2, d / 2 - t * 1.35], {
+  const plinth = a.recipe.legStyle ? supportSet(a,kickH) : [a.board('kick', '内缩前踢脚板', [w - t * 2, kickH, t], [0, kickH / 2, d / 2 - t * 1.35], {
     iconKind: 'plinth',
     ...a.frontOut(a.explodeScale * 0.58),
-  });
+  })];
   const drawers = rows.map(({ y, height }, i) => drawer(
     a,
     `drawer-${i}`,
@@ -823,9 +1033,10 @@ function drawerChest(a: Assembly) {
     [0, y, 0.011],
     a.explodeScale * 0.88 + i * 0.075,
   ));
-  a.stage('摆好底板', '在软垫上放平底板并装好前踢脚板，沉孔朝向柜体外侧。', '托住底板平移出来，保护四角。', '先确认前后方向。', task([shell.base, plinth], 'x'));
+  a.stage('摆好底板', '在软垫上放平底板并装好前踢脚板，沉孔朝向柜体外侧。', '托住底板平移出来，保护四角。', '先确认前后方向。', task([shell.base, ...plinth], 'x'));
   a.stage('合起带轨侧板', '左右轨口都朝前，分别对准底板端孔。', '沿侧板的定位方向拉开接缝。', '同一层的滑轨应在同一高度。', task(shell.sides, 'y'));
-  a.stage('安放背板和顶板', '把背板送进两侧之间，再盖合顶板。', '揭开顶板，托住背板从后面平移退出。', '不要让背板高出侧板顶面。', task([shell.back, shell.top], 'x'));
+  if (!shell.back) a.stage('合上顶板', '将顶板盖在两块侧板上。', '托住顶板抬起。', '前缘对齐后锁紧。', task(shell.top, 'x'));
+  else a.stage('安放背板和顶板', '把背板送进两侧之间，再盖合顶板。', '揭开顶板，托住背板从后面平移退出。', '不要让背板高出侧板顶面。', task([shell.back, shell.top], 'x'));
   a.stage('旋紧四枚柜体偏心轮', '让上下四枚偏心轮对准连接销，逐个转到止位。', '把柜体放稳后回转释放上下偏心轮。', '接缝齐平后再把螺丝头收进沉孔。', task(shell.screws));
   const split = Math.max(1, Math.ceil(n / 2));
   const firstDrawers = n === 1 ? [] : drawers.slice(0, split);
@@ -854,7 +1065,7 @@ function cabinetDoor(a: Assembly) {
   const feetH = Math.min(0.08, h * 0.16);
   const footW = Math.min(0.044, w * 0.13, d * 0.13);
   const shell = caseBox(a, feetH, [], true);
-  const feet = legs(w, d, footW * 0.85).map(({ x, z }, i) => a.shape(
+  const feet = a.recipe.legStyle ? supportSet(a,feetH) : legs(w, d, footW * 0.85).map(({ x, z }, i) => a.shape(
     `foot-${i}`,
     `短柜脚 ${i + 1}`,
     [footW, feetH, footW],
@@ -886,54 +1097,140 @@ function cabinetDoor(a: Assembly) {
       a.shelfSurface,
     );
   });
-  const doors = count(a.blueprint.doors, w < 0.56 ? 1 : 2, 1, Math.max(1, Math.min(4, Math.floor(shell.span / 0.12))));
+  a.stage('放置四脚和底板', '在软垫上对准柜脚，在四脚上安放底板。', '依次取下四个柜脚，和底板分开包好。', '柜脚高度一致，防止柜体晃动。', task(feet, undefined, 'click-latch'), task(shell.base, 'x'));
+  a.stage('装侧板和内隔板', '让侧板的锁孔朝外，将隔板放在柜身中部。', '托住隔板退出，再沿两侧连接处拆开。', '隔板应比柜体前缘略缩进，给门板留出位置。', task(shell.sides, 'y'), task(interiorShelves));
+  if (!shell.back) a.stage('合上顶板', '将顶板平放到侧板上。', '抬起顶板。', '检查左右接缝。', task(shell.top, 'x'));
+  else a.stage('合上背板和顶板', '从后侧送入背板，对齐后盖上顶板。', '移开顶板，扶住背板从后侧抽出。', '接缝不齐时先调整一侧的板位。', task(shell.back, 'y', 'slide-track'), task(shell.top, 'x'));
+  a.stage('扣紧柜体外框偏心轮', '将上下四枚偏心轮对准定位标记，逐个旋转至止位。', '柜门拆除并清空后，将柜身平放再回转偏心轮。', '别用螺丝强拉歪斜的缝。', task(shell.screws));
+  addDoors(a, count(a.blueprint.doors, a.recipe.doorStyle === 'sliding' ? 2 : w < .56 ? 1 : 2, 0, 4),
+    shell.span, shell.hSide, shell.sidePosY, d);
+}
+
+/** Build the storage bays from recipe counts. Drawer fronts occupy the bottom
+ * band; cube inserts fill individual bays while hinged cabinet doors span them. */
+function recipeCase(a: Assembly) {
+  const { w, d, h, t, recipe: r } = a, kind = a.blueprint.archetype;
+  const cube = kind === 'cube-grid-shelf', chest = kind === 'drawer-chest', tall = kind === 'tall-bookcase';
+  const n = count(a.blueprint.drawers, chest ? 4 : 0, 0, 12);
+  const doors = count(a.blueprint.doors, kind === 'cabinet-door' ? 2 : 0, 0, 8);
+  const baseHeight = r.legStyle ? Math.min(.087, h * .12) : 0;
+  const shell = caseBox(a, baseHeight, [], !r.openBack);
+  const supports = r.legStyle ? supportSet(a, baseHeight) : [];
+  const shellPose = h > 1.1 ? { pos: [0, d / 2, h / 2] as Vec3, rot: [-Math.PI / 2, 0, 0] as Vec3 } : uprightPose;
+  a.stage('摆好底板', '在软垫上将底板与基座对齐。', '分开底板与支撑件。', '留意底板前后方向。',
+    task([...supports, shell.base], 'x')).stagePose = shellPose;
+  a.stage('合起侧板与顶板', '把侧板套入底板定位点，放入背部构件后盖上顶板。', '托住顶板后拆开两侧。', '先校对柜体对角线。',
+    task(shell.sides, 'y'), ...(shell.back ? [task(shell.back, 'y', 'slide-track')] : []), task(shell.top, 'x')).stagePose = shellPose;
+  a.stage('旋紧柜体连接件', '对准连接销，逐个转紧。', '将柜体放稳后回转释放连接件。', '确认接缝齐平。', task(shell.screws)).stagePose = shellPose;
+  const cols = count(a.blueprint.cols, cube ? 2 : 1, 1, 6), gap = .003;
+  const bayW = (shell.span - (cols - 1) * t) / cols;
+  const xFor = (col: number) => -shell.span / 2 + bayW / 2 + col * (bayW + t);
+  const low = baseHeight + t, inner = shell.hSide;
+  const panels: Piece[] = [];
+  for (let c = 1;c < cols;c++)panels.push(a.board('vertical-' + c, '竖隔板 ' + c, [t, inner, d - .032],
+    [xFor(c) - bayW / 2 - t / 2, low + inner / 2, -.008], { iconKind: 'panel-tall', ...a.frontOut() }));
+  const drawerRows = Math.ceil(n / cols);
+  const shelves = count(a.blueprint.shelves, r.rows !== undefined && !n ? r.rows - 1 : tall ? 4 : chest ? 0 : 1, 0, 10);
+  const rows = cube ? count(a.blueprint.rows, 2, 1, 8) : 1;
+  const band = cube ? inner / rows : n ? (!doors && !shelves ? inner : Math.min(inner * .54, drawerRows * .19)) : 0;
+  const shelfDepth = Math.max(.06, d - (r.doorStyle === 'sliding' ? .085 : .042));
+  const horizontal = (y: number) => panels.push(a.board('shelf-' + panels.length, '搁板 ' + (panels.length + 1), [shell.span, t, shelfDepth],
+    [0, y, -.012], { iconKind: 'panel-wide', ...a.frontOut() }, undefined, undefined, a.shelfSurface));
+  if (cube) {
+    for (let row = 1;row < rows;row++)horizontal(low + inner * row / rows);
+  } else {
+    if (n && band < inner) horizontal(low + band);
+    for (let i = 0;i < shelves;i++)horizontal(low + band + (inner - band) * (i + 1) / (shelves + 1));
+  }
+  if (panels.length) a.stage('搭出横竖分格', '按层高逐一放入隔板。', '由高到低取出隔板。', '检查层板四角齐平。', task(panels, 'x'));
+  if (n) {
+    const drawerPieces = Array.from({ length: n }, (_, i) => {
+      const row = Math.floor(i / cols), col = i % cols;
+      const height = cube ? band / Math.max(1, drawerRows) : band / drawerRows;
+      return drawer(a, 'drawer-' + i, '抽屉 ' + (i + 1), bayW - gap, height - gap, d - .038, [xFor(col), low + height * (row + .5), .01], a.explodeScale * (1 + i * .05));
+    });
+    a.stage('滑入抽屉', '从下方起，将每只抽屉送进对应格位。', '托住抽屉并从轨道退出。', '左右滑道须同时接合。', task(drawerPieces, undefined, 'slide-track'));
+  }
+  if (r.hasApron || r.hasCableTray || r.hasMonitorRiser) tableFittings(a, h - t, h);
+  if (doors && cube && (r.openBack || n || doors < cols)) {
+    const first = n ? cols : 0;
+    for (let i = 0;i < Math.min(doors, cols * rows - first);i++) {
+      const cell = first + i;
+      addDoors(a, 1, bayW, inner / rows - t, low + inner / rows * (Math.floor(cell / cols) + .5), d, xFor(cell % cols), 'bay-' + i + '-');
+    }
+  } else if (doors) {
+    const frontLow = low + (n ? band : 0), height = inner - (n ? band : 0);
+    addDoors(a, doors, shell.span, height, frontLow + height / 2, d);
+  }
+}
+
+function tableEnclosure(a: Assembly, n: number, height: number) {
+  const { w, d, t } = a, span = w * .78, depth = d * .75, bottom = a.h * .085;
+  const shell = a.shape('storage-shell', '收纳柜框', [span + 2 * t, height, depth], [0, bottom + height / 2, 0], () => [
+    ...signs.map(s => box([t, height, depth], [s * (span + t) / 2, 0, 0])),
+    ...signs.map(s => box([span, t, depth], [0, s * (height - t) / 2, 0])),
+    ...(a.recipe.openBack ? [] : [box([span, height - 2 * t, .006], [0, 0, -depth / 2 + .003])]),
+  ], { iconKind: 'cabinet' });
+  a.stage('组装柜框', '将柜框置于桌底，确认门面朝前。', '先移除门板，再卸下柜框。', '检查柜框接合面。', task(shell, 'x'));
+  addDoors(a, n, span, height - 2 * t, bottom + height / 2, depth);
+}
+
+function addDoors(a: Assembly, doors: number, span: number, openingH: number, centerY: number, d: number, offsetX = 0, prefix = '') {
+  const t = a.t;
+  const sliding = a.recipe.doorStyle === 'sliding';
+  const glazed = a.recipe.doorStyle === 'framed-glass' || ((!a.recipe.doorStyle || sliding) && a.blueprint.hasGlass);
+  if (!doors) return;
   const reveal = 0.003;
-  const doorW = (shell.span - (doors + 1) * reveal) / doors;
+  const pitch = (span - reveal) / doors;
+  const overlap = sliding && doors > 1 ? Math.min(.016, pitch / 10) : 0;
+  const doorW = pitch - reveal + overlap * (doors - 1) / doors;
   const handleD = Math.min(0.011, d * 0.04);
-  const doorHeight = shell.hSide - reveal * 2;
+  const doorHeight = openingH - reveal * 2;
   const doorPieces = Array.from({ length: doors }, (_, i) => {
-    const x = -shell.span / 2 + reveal + doorW / 2 + (doorW + reveal) * i;
-    const knobRot = new THREE.Euler(Math.PI / 2, 0, 0);
+    const x = -span / 2 + reveal + doorW / 2 + (doorW + reveal - overlap) * i;
     const useBarHandle = doorHeight >= 0.52;
     return a.shape(
-      `door-${i}`,
+      prefix + `door-${i}`,
       `柜门 ${i + 1}`,
       [doorW, doorHeight, t],
-      [x, shell.sidePosY, d / 2 - t / 2 - handleD],
+      [offsetX + x, centerY, d / 2 - t / 2 - handleD - (sliding ? (i % 2) * (t + handleD + .003) : 0)],
       () => {
         const frame = Math.min(0.022, doorW * 0.13);
         const hingeX = doorW * (i % 2 ? 0.39 : -0.39);
-        const glazing = a.blueprint.hasGlass ? [
-          ...signs.map((side) => box([frame, doorHeight, t], [side * (doorW - frame) / 2, 0, 0])),
-          ...signs.map((side) => box([doorW - 2 * frame, frame, t], [0, side * (doorHeight - frame) / 2, 0])),
-          box([doorW - 2 * frame, doorHeight - 2 * frame, t * 0.40], [0, 0, 0], 'glass'),
-        ] : [{ geometry: beveled([doorW, doorHeight, t], 0.004) }];
-        const gripX = doorW * (i % 2 ? -1 : 1) * (a.blueprint.hasGlass ? 0.5 - frame / (2 * doorW) : 0.36);
-        const handleMeshes: MeshSpec[] = useBarHandle
-          ? [
-              { geometry: beveled([0.009, Math.min(0.14, doorHeight * 0.22), handleD * 0.5], 0.0025), surface: 'metal', at: [gripX, 0, t / 2 + handleD * 0.72] },
-              ...signs.map((end) => box([0.007, 0.007, handleD * 0.65], [gripX, end * Math.min(0.05, doorHeight * 0.08), t / 2 + handleD * 0.3], 'metal')),
-            ]
-          : [{
-              geometry: new THREE.CylinderGeometry(0.0065, 0.0055, handleD, 18).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(knobRot)),
-              surface: 'metal',
-              at: [gripX, 0, t / 2 + handleD / 2],
-            }];
-        return [
-          ...glazing,
-          ...handleMeshes,
-          ...signs.map((end) => box([0.019, 0.020, 0.006], [hingeX, end * doorHeight * 0.30, -t / 2 - 0.003], 'steel')),
-        ];
+        const style = a.recipe.handleStyle ?? (sliding ? 'cutout' : useBarHandle ? 'bar' : 'knob');
+        const rim = glazed || a.recipe.doorStyle === 'louver';
+        const front: MeshSpec[] = rim ? [
+          ...signs.map(side => box([frame, doorHeight, t], [side * (doorW - frame) / 2, 0, 0])),
+          { geometry: frontGeometry(doorW - 2 * frame, frame, t, style), at: [0, (doorHeight - frame) / 2, 0] },
+          box([doorW - 2 * frame, frame, t], [0, -(doorHeight - frame) / 2, 0]),
+        ] : [{ geometry: frontGeometry(doorW, doorHeight, t, style) }];
+        if (glazed) front.push(box([doorW - 2 * frame, doorHeight - 2 * frame, t * .32], origin, 'glass'));
+        if (a.recipe.doorStyle === 'louver') {
+          const opening = doorHeight - 2 * frame, n = Math.max(3, Math.ceil(opening / .042)), pitch = opening / n;
+          for (let k = 0;k < n;k++) front.push({
+geometry: beveled([doorW - 2 * frame, pitch * 1.04, t * .27]).rotateX(-.32),
+            at: [0, -opening / 2 + pitch * (k + .5), 0]
+});
+        }
+        const gripX = (i % 2 ? -1 : 1) * (rim ? (doorW - frame) / 2 : doorW * .36);
+        return [...front, ...handleMeshes(style, gripX, 0, t / 2, Math.min(.14, doorHeight * .22), handleD, true),
+        ...(sliding ? [] : signs.map(end => box([.019, .020, .006], [hingeX, end * doorHeight * .30, -t / 2 - .003], 'steel')))];
       },
-      { iconKind: 'cabinet', ...a.frontOut(a.explodeScale * 1.12 + i * 0.055) },
+      {
+        iconKind: 'cabinet', ...a.frontOut(a.explodeScale * 1.12 + i * 0.055),
+        ...(sliding ? { approachOffset: [doorW * (i % 2 ? 1 : -1) * .7, 0, 0] as Vec3 } : {})
+      },
       a.accent ?? a.material,
     );
   });
-  a.stage('放置四脚和底板', '在软垫上对准柜脚，在四脚上安放底板。', '依次取下四个柜脚，和底板分开包好。', '柜脚高度一致，防止柜体晃动。', task(feet, undefined, 'click-latch'), task(shell.base, 'x'));
-  a.stage('装侧板和内隔板', '让侧板的锁孔朝外，将隔板放在柜身中部。', '托住隔板退出，再沿两侧连接处拆开。', '隔板应比柜体前缘略缩进，给门板留出位置。', task(shell.sides, 'y'), task(interiorShelves));
-  a.stage('合上背板和顶板', '从后侧送入背板，对齐后盖上顶板。', '移开顶板，扶住背板从后侧抽出。', '接缝不齐时先调整一侧的板位。', task(shell.back, 'y', 'slide-track'), task(shell.top, 'x'));
-  a.stage('扣紧柜体外框偏心轮', '将上下四枚偏心轮对准定位标记，逐个旋转至止位。', '柜门拆除并清空后，将柜身平放再回转偏心轮。', '别用螺丝强拉歪斜的缝。', task(shell.screws));
-  a.stage('挂合门板', '逐扇对齐门板，检查留缝和开闭。', '扶住门板解除连接，按左右编号保护饰面。', '门钮朝前，多扇门从同一侧开始找齐缝隙。', ...doorPieces.map((p) => task(p, 'y', 'click-latch')));
+  if (sliding) {
+    const tracks = signs.map((side, i) => a.shape(prefix + 'door-track-' + i, '推拉门导轨', [span, .009, 2 * t + .02],
+      [offsetX, centerY + side * (doorHeight / 2 - .004), d / 2 - t - handleD], () =>
+      [-1, 0, 1].map(k => box([span, .009, .002], [0, 0, k * (t + .009)], 'metal')),
+      { iconKind: 'rail-pair', category: 'rail', ...a.frontOut() }));
+    a.stage('装好双轨推拉门', '将上下导轨对正，门板分别进入内外轨。', '托住门板，先从下轨提离。', '两扇门应能错开滑动。',
+      task(tracks), ...doorPieces.map(p => task(p, undefined, 'slide-track')));
+  } else a.stage('挂合门板', '逐扇对齐门板，检查留缝和开闭。', '扶住门板解除连接，按左右编号保护饰面。', '门钮朝前，多扇门从同一侧开始找齐缝隙。', ...doorPieces.map((p) => task(p, 'y', 'click-latch')));
 }
 
 // ---------------------------------------------------------------------------
@@ -962,7 +1259,7 @@ function roundTrayTable(a: Assembly) {
     lip.rotateX(-Math.PI / 2);
     lip.translate(0, trayT / 2, 0);
     const base = new THREE.CylinderGeometry(1, 1, trayT, 72).scale(w / 2, 1, d / 2);
-    return [{ geometry: base, surface: a.blueprint.hasGlass ? 'glass' : a.material }, { geometry: lip }];
+    return [{ geometry: base, surface: a.blueprint.hasGlass ? 'glass' : a.topSurface }, { geometry: lip, surface: a.recipe.topFinish ? a.topSurface : a.material }];
   }, { iconKind: 'round-table', explodeOffset: [0, a.explodeScale * 1.05, 0] });
   const ring = a.shape('rim-support', '圆圈承托架', [w - railR, railR * 2, d - railR], [0, frameY, 0], () => {
     const tube = new THREE.TorusGeometry(1, 0.05, 16, 72);
@@ -1112,11 +1409,17 @@ function utilityCart(a: Assembly) {
     [basketW, basketT + basketRim, basketD],
     [0, y, 0],
     { iconKind: 'panel-wide', ...a.frontOut(a.explodeScale * 0.75 + i * 0.09), approachOffset: [0, 0.16 + i * 0.03, 0] },
-    undefined,
+    a.recipe.roundedTop ? roundedProfile(basketW,basketD,Math.min(basketW,basketD)*.44) : undefined,
     () => {
       const lip = Math.min(0.007, t / 2);
       const rimH = Math.min(0.008, basketRim * 0.33);
       const rimY = basketT / 2 + basketRim - rimH / 2;
+      if (a.recipe.roundedTop) {
+        const rim = new THREE.TorusGeometry(1,.018,9,64).rotateX(Math.PI/2).scale(basketW*.49,lip/.018,basketD*.49);
+        return [{geometry:rim,at:[0,rimY,0] as Vec3,surface:a.accent??a.material},
+          ...Array.from({length:20},(_,k)=>box([Math.min(.004,lip),basketRim,Math.min(.004,lip)],
+            [basketW*.49*Math.cos(k*Math.PI/10),basketT/2+basketRim/2,basketD*.49*Math.sin(k*Math.PI/10)],a.accent??a.material))];
+      }
       const postH = basketRim - rimH;
       const postY = basketT / 2 + postH / 2;
       const postW = Math.min(0.004, lip);
@@ -1131,7 +1434,7 @@ function utilityCart(a: Assembly) {
         ...positions(basketD - 2 * lip).map((z) => box([postW, postH, postW], [s * (basketW - lip) / 2, postY, z])),
       ]);
     },
-    a.material,
+    i === shelves-1 ? (a.blueprint.hasGlass ? 'glass' : a.topSurface) : a.material,
     [0, basketRim / 2, 0],
   ));
   // Keep bore thickness accurate on tray base
@@ -1300,6 +1603,10 @@ type ChairVariant = 'swivel' | 'bar-stool' | 'bench' | 'stool' | 'lounge' | 'din
 
 function classifyChairVariant(a: Assembly): ChairVariant {
   const { item, blueprint, w, d, h } = a;
+  if (a.recipe.chairStyle) {
+    return ({'dining-slat':'dining', 'dining-solid':'dining', 'armchair-lounge':'lounge',
+      'swivel-office':'swivel', 'bar-stool':'bar-stool', 'bench-shoe':'bench'} as const)[a.recipe.chairStyle];
+  }
   const text = `${item.series} ${item.cnName}`;
   if (/办公椅|转椅|会议椅|MARKUS|FLINTAN|ALEFJÄLL|JÄRVFJÄLLET|HATTEFJÄLL|GRÖNFJÄLL|SMÖRKULL|MALSKÄR|ÖRFJÄLL|FJÄLLBERGET|LÅNGFJÄLL/i.test(text)) {
     return 'swivel';
@@ -1327,14 +1634,14 @@ function swivelOfficeChair(a: Assembly) {
   const wheelR = 0.026;
 
   // 5-star caster base
-  const starBase = a.shape('star-base', '五星脚架底座', [starR * 2, hubY + 0.02, starR * 2], [0, hubY / 2 + wheelR, 0], () => {
+  const starBase = a.recipe.legStyle === 'pedestal' ? supportSet(a,hubY+wheelR)[0] : a.shape('star-base', '五星脚架底座', [starR * 2, hubY + 0.02, starR * 2], [0, hubY / 2 + wheelR, 0], () => {
     const parts: MeshSpec[] = [
       { geometry: new THREE.CylinderGeometry(0.032, 0.036, 0.055, 20), surface: 'steel' },
     ];
     for (let i = 0; i < 5; i++) {
       const angle = (i * Math.PI * 2) / 5;
       const spoke = beveled([0.028, 0.020, starR], 0.004);
-      spoke.rotateY(-angle);
+      spoke.rotateY(angle);
       spoke.translate(Math.sin(angle) * (starR / 2), -0.005, Math.cos(angle) * (starR / 2));
       parts.push({ geometry: spoke, surface: 'steel' });
       const wx = Math.sin(angle) * (starR - 0.015);
@@ -1366,7 +1673,7 @@ function swivelOfficeChair(a: Assembly) {
   const backZ = -seatD * 0.46;
   const backrest = a.shape('backrest', '向后倾斜的靠背', [seatW * 0.88, backH, backT], [0, seatY + backH / 2, backZ], () => {
     const meshes: MeshSpec[] = [
-      { geometry: beveled([seatW * 0.86, backH * 0.86, backT], 0.016), at: [0, -backH * 0.03, 0] },
+      { geometry: beveled([seatW * 0.86, backH * (a.recipe.openBack ? .68 : .86), backT], 0.016), at: [0, backH * (a.recipe.openBack ? .06 : -.03), 0], surface:a.recipe.topFinish ? a.topSurface : chairFrame },
       // Spine bar connecting backrest to seat mechanism
       box([0.055, backH * 0.45, 0.022], [0, -backH * 0.38, backT * 0.65], 'steel'),
     ];
@@ -1392,7 +1699,8 @@ function swivelOfficeChair(a: Assembly) {
   const locks = signs.flatMap((sx, i) => signs.map((sz, j) =>
     a.screw(`seat-screw-${i}-${j}`, boltBlock, seat, [sx * seatW * 0.11, 0, sz * seatD * 0.11], 'y', -1)));
 
-  a.stage('摆稳五星脚架底座', '将五星滚轮底座平放在地面，确认五枚万向轮落地平稳。', '抬起座椅后将五星底座单独收纳。', '安装前可先轻推测试滚轮是否顺滑。', task(starBase, 'y', 'click-latch'));
+  if (a.recipe.legStyle==='pedestal') a.stage('放平中央柱座','将圆盘底座放在平整地面。','托住边缘，单独收起底座。','盘底与地面应贴合。',task(starBase,'y'));
+  else a.stage('摆稳五星脚架底座', '将五星滚轮底座平放在地面，确认五枚万向轮落地平稳。', '抬起座椅后将五星底座单独收纳。', '安装前可先轻推测试滚轮是否顺滑。', task(starBase, 'y', 'click-latch'));
   a.stage('插入气压升降柱', '将气压柱粗端垂直插入五星底座中心锥孔。', '扶稳底座，沿轴线垂直分离气压柱。', '气压柱靠锥度自锁，无需额外涂抹润滑油。', task(gasLift, undefined, 'click-latch'));
   a.stage('认准圆角椅座底面', '将座下连接板对准椅座底面四个螺孔。', '将椅座翻面保护饰面后拆下连接板。', '调节拉杆应位于坐姿右侧。', task([seat, boltBlock], 'x'));
   a.stage('锁紧座面下四颗螺丝', '从下方沿孔轴旋入四颗螺丝，逐颗交替收紧。', '将椅面倒扣并软垫保护，从下方逐颗退钉。', '收紧后将椅座套入气压柱顶端。', task(locks));
@@ -1408,7 +1716,7 @@ function seatingChair(a: Assembly) {
 
   const { h, w, d, t } = a;
   const isStool = variant === 'stool' || variant === 'bar-stool' || variant === 'bench';
-  const backrest = isStool ? false : (a.blueprint.hasBackrest ?? true);
+  const backrest = !isStool && (a.recipe.chairStyle !== undefined || (a.blueprint.hasBackrest ?? true));
   const armrests = variant === 'lounge' ? true : (isStool ? false : a.blueprint.hasArmrests === true);
   const chairFrame = a.material === 'linen' ? a.accent ?? 'birch' : a.material;
   const seatT = Math.min(0.032, h * 0.125);
@@ -1422,16 +1730,16 @@ function seatingChair(a: Assembly) {
   const legW = Math.min(0.036, w * 0.13, d * 0.13);
   const extension = Math.min(0.026, w * 0.095);
   const inset = legW * 0.70 + 0.013;
-  const isRoundSeat = (variant === 'stool' || variant === 'bar-stool') && Math.abs(w - d) < 0.08 && !/长凳|方/i.test(a.item.cnName);
+  const isRoundSeat = a.recipe.roundedTop ?? ((variant === 'stool' || variant === 'bar-stool') && Math.abs(w - d) < 0.08 && !/长凳|方/i.test(a.item.cnName));
+  const seatProfile=roundedProfile(w,d,isRoundSeat ? Math.min(w,d)*.44 : Math.min(.024,w/11,d/11));
+  if (a.recipe.handleStyle==='cutout') {
+    seatProfile.throughSlot=createRoundedRectShape(w*.22,d*.065,.008).getPoints(12).slice(0,-1).map(p=>[p.x,p.y]);
+  }
   const isThreeLeg = variant === 'stool' && /三脚|KYRRE/i.test(a.item.series + a.item.cnName);
 
-  const seat = isRoundSeat
-    ? a.board('seat', '圆角椅座', [w, seatT, d], [0, seatY - seatT / 2, 0], {
-        iconKind: 'stool', explodeOffset: [0, a.explodeScale * 0.75, 0],
-      }, roundedProfile(w, d, Math.min(w, d) * 0.44), undefined, !padded ? a.accent ?? chairFrame : chairFrame)
-    : a.board('seat', '圆角椅座', [w, seatT, d], [0, seatY - seatT / 2, 0], {
-        iconKind: variant === 'lounge' ? 'armchair' : 'chair', explodeOffset: [0, a.explodeScale * 0.75, 0],
-      }, roundedProfile(w, d, Math.min(0.024, w / 11, d / 11)), undefined, !padded ? a.accent ?? chairFrame : chairFrame);
+  const seat = a.board('seat','圆角椅座',[w,seatT,d],[0,seatY-seatT/2,0],{
+    iconKind:isRoundSeat?'stool':variant==='lounge'?'armchair':'chair',explodeOffset:[0,a.explodeScale*.75,0],
+  },seatProfile,undefined,!padded?a.accent??chairFrame:chairFrame);
 
   const legCoords = isThreeLeg
     ? [0, 1, 2].map((k) => {
@@ -1441,7 +1749,8 @@ function seatingChair(a: Assembly) {
       })
     : legs(w, d, inset);
 
-  const mounts = legCoords.map(({ x, z }, i) => {
+  const recipeSupports = a.recipe.legStyle ? supportSet(a,seatBase) : undefined;
+  const mounts = recipeSupports ? [] : legCoords.map(({ x, z }, i) => {
     const sx = Math.sign(x) || 1;
     const sz = Math.sign(z) || 1;
     const capX = x - sx * extension / 2;
@@ -1495,7 +1804,7 @@ function seatingChair(a: Assembly) {
   }
 
   // Bench slatted lower shoe rack
-  if (variant === 'bench') {
+  if (variant === 'bench' && a.blueprint.hasLowerShelf !== false) {
     const rackW = w - inset * 2.2;
     const rackD = d - inset * 1.5;
     const rackY = h * 0.30;
@@ -1515,7 +1824,7 @@ function seatingChair(a: Assembly) {
     const padWidth = Math.min(w * 0.86, w - (armrests ? 2 * (Math.min(0.038, w * 0.10) + 0.004) : 0));
     cushions.push(a.shape('seat-cushion', '圆角亚麻坐垫', [padWidth, padH, front - rear], [0, seatY + padH / 2, (front + rear) / 2], () => [{
       geometry: beveled([padWidth, padH, front - rear], Math.min(0.024, padH * 0.4)),
-    }], { iconKind: 'chair', explodeOffset: [0, a.explodeScale * 0.95, 0] }, 'linen'));
+    }], { iconKind: 'chair', explodeOffset: [0, a.explodeScale * 0.95, 0] }, a.recipe.topFinish ? a.topSurface : 'linen'));
   }
 
   if (backrest) {
@@ -1523,13 +1832,13 @@ function seatingChair(a: Assembly) {
     const midZ = (lowZ + highZ) / 2;
     const back = a.shape('backrest', '向后倾斜的靠背', [w * 0.86, exposed, backT], [0, seatY + exposed / 2, midZ], () => {
       const meshes: MeshSpec[] = [];
-      const supportH = exposed * 0.44;
+      const supportH = exposed * (a.recipe.chairStyle === 'dining-slat' ? .79 : a.recipe.chairStyle === 'dining-solid' ? .16 : .44);
       const topH = exposed - supportH;
       const topShape = beveled([w * 0.86, topH, backT], 0.009);
       topShape.translate(0, (supportH + exposed) / 2 - exposed / 2, lowZ - midZ);
       meshes.push({ geometry: topShape });
       // Dining chair gets 3–4 vertical slats; lounge gets two solid uprights
-      const slatOffsets = variant === 'dining' ? [-0.32, -0.11, 0.11, 0.32] : [-0.28, 0.28];
+      const slatOffsets = variant === 'dining' && a.recipe.chairStyle !== 'dining-solid' ? [-0.32, -0.11, 0.11, 0.32] : [-0.28, 0.28];
       for (const frac of slatOffsets) {
         const slat = beveled([Math.max(t, 0.018), supportH, backT], 0.004);
         slat.translate(frac * w, supportH / 2 - exposed / 2, lowZ - midZ);
@@ -1559,7 +1868,7 @@ function seatingChair(a: Assembly) {
         }
         geometry.computeVertexNormals();
         return [{ geometry }];
-      }, { iconKind: 'chair', explodeOffset: [0, a.explodeScale * 0.55, a.explodeScale * 0.45] }, 'linen'));
+      }, { iconKind: 'chair', explodeOffset: [0, a.explodeScale * 0.55, a.explodeScale * 0.45] }, a.recipe.topFinish ? a.topSurface : 'linen'));
     }
   }
 
@@ -1587,9 +1896,16 @@ function seatingChair(a: Assembly) {
   const invertedSeat = { pos: [0, seatY, 0] as Vec3, rot: [Math.PI, 0, 0] as Vec3 };
   a.stage('认准圆角椅座底面', '把椅座放在软垫上，找到支架锁孔。', '将椅座正面朝上包好，再搬运。', '安装前区分座面前后。', task(seat, 'x')).stagePose = invertedSeat;
   const frontCount = Math.ceil(mounts.length / 2);
+  if (recipeSupports) {
+    a.stage('安装座面支架','将支架放在椅座底面的连接位。','托住支架并分离。','翻正后检查各支点。',task(recipeSupports,'y')).stagePose=invertedSeat;
+    const fasteners = mountingScrews(a,recipeSupports,seatBase,'seat-screw');
+    a.stage('锁紧座面支架','将螺栓穿过安装面，交替拧紧。','托住支架退出螺栓。','先找正接头，再收紧。',task(fasteners)).stagePose=invertedSeat;
+  } else {
   a.stage('安装两条前腿', '把前腿接合片指向椅座下部，椅脚微向外张开。', '托住前腿并分开接合片。', '椅腿前后位置相同，倾角应左右对称。', task(mounts.slice(0, frontCount).map(({ cap }) => cap), 'z')).stagePose = invertedSeat;
   a.stage('对齐两条后腿', '把后腿接合片放到剩余孔位，与前腿保持同一高度。', '从下方扶住后腿再移开。', '锁螺丝前检查底面各脚共面。', task(mounts.slice(frontCount).map(({ cap }) => cap), 'x')).stagePose = invertedSeat;
   a.stage('锁紧座面下四颗螺丝', '从下方沿孔轴旋入螺丝，逐颗交替收紧。', '将椅面倒扣并软垫保护，从下方逐颗退钉。', '收紧后翻正并逐角轻压检查椅腿。', task(locks)).stagePose = invertedSeat;
+  }
+  if (a.recipe.hasApron) tableFittings(a,seatBase,seatY);
   if (upper.length || cushions.length) {
     a.stage(
       '安装上部组件',
@@ -1976,10 +2292,10 @@ function computeKnollingAndPrepGuide(
     const stepCallouts: StageCallout[] = [];
     const seenCodes = new Set<string>();
     for (const piece of stepPieces) {
-      const code = piece.spec.partCode;
+      const code = piece.spec.partCode ?? piece.spec.ikeaCode ?? piece.spec.name;
       if (!code || seenCodes.has(code)) continue;
       seenCodes.add(code);
-      const matching = stepPieces.filter((p) => p.spec.partCode === code);
+      const matching = stepPieces.filter((p) => (p.spec.partCode ?? p.spec.ikeaCode ?? p.spec.name) === code);
       stepCallouts.push({
         id: `${step.index}-${code}`,
         text: matching.length > 1 ? `${code} ${matching.length}×` : code,
@@ -2026,12 +2342,30 @@ function computeKnollingAndPrepGuide(
 
 export function createParametricFurnitureModel(item: IkeaCatalogItem): FurnitureModelDefinition {
   const defaults = defaultBlueprints[item.category] ?? defaultBlueprints.storage;
-  const blueprint = item.blueprint ?? defaults;
+  const source = item.blueprint ?? defaults;
+  const recipe = { ...PARAMETRIC_RECIPES[item.id], ...source.recipe };
+  const blueprint: ParametricBlueprint = { ...source, recipe };
+  for (const key of ['shelves', 'drawers', 'doors', 'cols', 'rows'] as const) {
+    if (recipe[key] !== undefined) blueprint[key] = recipe[key];
+  }
+  for (const key of ['hasGlass', 'hasLowerShelf'] as const) {
+    if (recipe[key] !== undefined) blueprint[key] = recipe[key];
+  }
+  if (recipe.accentFinish !== undefined) blueprint.accentFinish = recipe.accentFinish;
   const minHeight = blueprint.archetype === 'step-stool' ? 12 : blueprint.archetype === 'seating-chair' || blueprint.archetype === 'four-leg-table' ? 18 : 22;
   const [w, d, h] = ([0, 1, 2] as const).map((index) =>
     bounded(blueprint.dimsCm?.[index], defaults.dimsCm[index], [20, 18, minHeight][index], [300, 180, 260][index]) / 100);
   const a = new Assembly(item, blueprint, w, d, h);
-  (builders[blueprint.archetype] ?? builders[defaults.archetype])(a);
+  const archetype = blueprint.archetype;
+  if (['four-leg-table','office-desk','round-tray-table'].includes(archetype)
+      && (recipe.legStyle || recipe.roundedTop !== undefined || recipe.hasApron !== undefined || recipe.hasCableTray !== undefined ||
+          recipe.hasMonitorRiser !== undefined || recipe.doors !== undefined || recipe.drawers !== undefined || recipe.shelves !== undefined)) {
+    recipeTable(a,archetype === 'round-tray-table');
+  } else if (Object.keys(recipe).length && ['drawer-chest','cabinet-door','tall-bookcase','cube-grid-shelf'].includes(archetype)) {
+    recipeCase(a);
+  } else {
+    (builders[archetype] ?? builders[defaults.archetype])(a);
+  }
   const view = fitCamera(w, d, h);
   const hero = fitCamera(w, d, h, true);
   const buildTasks: BuildTask[] = [];
@@ -2086,7 +2420,7 @@ export function createParametricFurnitureModel(item: IkeaCatalogItem): Furniture
       usesAllenKey: stageParts.some((p) => Boolean(p.screwAxis && p.ikeaCode !== '#118331')),
       cameraPos: view.pos,
       cameraTarget: view.target,
-      ...(stagePose ? { stagePose } : {}),
+      stagePose: stagePose ?? uprightPose,
       ...(caution ? { caution } : {}),
     };
   });
