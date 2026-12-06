@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   Dices,
@@ -22,6 +23,7 @@ import type { LocalizedCatalogItem } from '../i18n/types';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
 import { ScaleSlider } from './ScaleSlider';
+import { MobileSheetHandle, useMobileViewport } from './MobileSheetHandle';
 import {
   getFurnitureModelById,
   getLoadedFurnitureModelById,
@@ -55,7 +57,7 @@ interface CatalogHomeProps {
 
 type FilterKey = 'all' | FurnitureCategory;
 
-const FILTER_TABS: FilterKey[] = ['all', 'stool', 'table', 'storage', 'shelf', 'desk', 'chair'];
+const FILTER_TABS: FilterKey[] = ['all', 'sofa', 'chair', 'stool', 'table', 'storage', 'shelf', 'desk'];
 
 const PAGE_SIZE = 36;
 
@@ -147,7 +149,9 @@ const CrateTile: React.FC<{
       </div>
 
       <div className="crate-meta">
-        <span className="crate-series">{item.series}</span>
+        <span className="crate-series">{item.series.split('/').map((segment, index) => (
+          <React.Fragment key={index}>{index > 0 && <>/<wbr /></>}{segment}</React.Fragment>
+        ))}</span>
         <span className="crate-cn">{item.localizedName}</span>
       </div>
     </button>
@@ -166,6 +170,9 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   onBackLanding,
 }) => {
   const { t, locale } = useLocale();
+  const isMobileViewport = useMobileViewport();
+  const [mobileShelfExpanded, setMobileShelfExpanded] = useState(false);
+  const shelfBodyId = useId();
   const [featuredId, setFeaturedId] = useState<string>(
     flagshipModels[0]?.meta.id ?? 'bekvam',
   );
@@ -251,6 +258,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
       setHoveredPartId(null);
     }
     setFeaturedId(id);
+    setMobileShelfExpanded(false);
     setHeroExplode(0);
     if (isMystery) {
       soundEngine.playMysteryPop();
@@ -279,9 +287,42 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
 
   return (
-    <div className={`game-home-shell ${shelfOpen ? 'shelf-open' : 'shelf-closed'}`}>
+    <div data-shelf-expanded={mobileShelfExpanded} className={`game-home-shell ${shelfOpen || isMobileViewport ? 'shelf-open' : 'shelf-closed'}`}>
       {/* ==================== LEFT: BOUNDED 3D MINIATURE CODEX SHELF ==================== */}
       <aside className="game-shelf" aria-label={t('catalog')}>
+        {isMobileViewport && (
+          <MobileSheetHandle
+            expanded={mobileShelfExpanded}
+            controls={shelfBodyId}
+            label={t('shelf')}
+            className="mobile-shelf-handle"
+            onChange={setMobileShelfExpanded}
+          >
+            <span className="mobile-shelf-handle-title">
+              <span className="ikea-cube-badge mobile-shelf-cube" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none">
+                  <path
+                    d="M12 3L20.2 7.5V16.5L12 21L3.8 16.5V7.5L12 3Z"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M12 12V21M12 12L20.2 7.5M12 12L3.8 7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <strong>{t('shelf')}</strong>
+              <span className="mobile-shelf-count">{filteredCatalog.length}</span>
+            </span>
+            <span className="mobile-shelf-progress">
+              {t('completed')} <b>{completedIds.length}/{catalog.length}</b>
+            </span>
+          </MobileSheetHandle>
+        )}
         <div className="shelf-header">
           <button type="button" className="shelf-brand" aria-label={`MAKEA · ${t('landing.backHome')}`}
             onClick={() => { soundEngine.playUiPress(); onBackLanding(); }}>
@@ -336,6 +377,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 setVisibleLimit(PAGE_SIZE);
+                if (isMobileViewport && shelfGridRef.current) shelfGridRef.current.scrollTop = 0;
               }}
               placeholder={t('search')}
               aria-label={t('search')}
@@ -386,7 +428,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
         </div>
 
         {/* Bounded Scrollable Unified 3D Miniature Grid */}
-        <div ref={shelfGridRef} className="shelf-scroll-body">
+        <div ref={shelfGridRef} className="shelf-scroll-body" id={shelfBodyId}>
           <div className="crate-grid" role="list">
             {visibleCatalog.map((item) => {
               const targetId = item.playableModelId ?? item.id;
@@ -470,7 +512,20 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
         <div className="stage-hud-top">
           <div className="stage-hud-left">
-            {!shelfOpen && (
+            {isMobileViewport && (
+              <button
+                type="button"
+                className="g-btn g-btn-icon"
+                onClick={() => {
+                  soundEngine.playUiPress();
+                  onBackLanding();
+                }}
+                aria-label={t('landing.backHome')}
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+              </button>
+            )}
+            {!shelfOpen && !isMobileViewport && (
               <button
                 type="button"
                 className="g-btn"

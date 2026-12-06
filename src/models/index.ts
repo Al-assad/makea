@@ -113,6 +113,23 @@ export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelD
   trotten: () => import('./trotten').then((m) => m.trottenModel),
   vittsjo: () => import('./vittsjo').then((m) => m.vittsjoModel),
   'vittsjo-nesting': () => import('./vittsjoNesting').then((m) => m.vittsjoNestingModel),
+  // ── 沙发系列（16 款手工旗舰） ──
+  friheten: () => import('./friheten').then((m) => m.buildFriheten()),
+  klippan: () => import('./klippan').then((m) => m.buildKlippan()),
+  kivik: () => import('./kivik').then((m) => m.buildKivik()),
+  soderhamn: () => import('./soderhamnSofa').then((m) => m.buildSoderhamn()),
+  landskrona: () => import('./landskrona').then((m) => m.buildLandskrona()),
+  'ektorp-sofa': () => import('./ektorpSofa').then((m) => m.buildEktorpSofa()),
+  'vimle-sofa': () => import('./vimleSofa').then((m) => m.buildVimleSofa()),
+  parup: () => import('./parup').then((m) => m.buildParup()),
+  linanas: () => import('./linanas').then((m) => m.buildLinanas()),
+  'glostad-sofa': () => import('./glostadSofa').then((m) => m.buildGlostadSofa()),
+  holmsund: () => import('./holmsund').then((m) => m.buildHolmsund()),
+  nyhamn: () => import('./nyhamn').then((m) => m.buildNyhamn()),
+  hammarn: () => import('./hammarn').then((m) => m.buildHammarn()),
+  askeby: () => import('./askeby').then((m) => m.buildAskeby()),
+  'stockholm-sofa': () => import('./stockholmSofa').then((m) => m.buildStockholmSofa()),
+  jattebo: () => import('./jattebo').then((m) => m.buildJattebo()),
 };
 
 /** Ordered list of all handcrafted bespoke model IDs (eager + lazy). */
@@ -216,6 +233,22 @@ export const ALL_BESPOKE_IDS: readonly string[] = [
   'ikea-10503449',
   'ikea-09331901',
   'ikea-29612679',
+  'friheten',
+  'klippan',
+  'kivik',
+  'soderhamn',
+  'landskrona',
+  'ektorp-sofa',
+  'vimle-sofa',
+  'parup',
+  'linanas',
+  'glostad-sofa',
+  'holmsund',
+  'nyhamn',
+  'hammarn',
+  'askeby',
+  'stockholm-sofa',
+  'jattebo',
 ];
 
 /** Eager flagship models available synchronously at boot. */

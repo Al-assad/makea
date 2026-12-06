@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -20,10 +19,12 @@ import {
   MousePointerClick,
   RotateCcw,
   RotateCw,
+  SkipBack,
   Volume2,
   VolumeX,
   Wrench,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { FurnitureViewport } from './FurnitureViewport';
 import { ManualLoupe } from './ManualLoupe';
@@ -33,6 +34,7 @@ import { useLocale } from '../i18n';
 import type { UIKey } from '../i18n/ui';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
+import { MobileSheetHandle, useMobileViewport } from './MobileSheetHandle';
 import type {
   AppMode,
   GuideDirection,
@@ -227,6 +229,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [checked, setChecked] = useState<Partial<Record<string, 'checked' | 'missing'>>>({});
   const [rowHighlight, setRowHighlight] = useState<string[]>([]);
   const [guideAutoPlay, setGuideAutoPlay] = useState(false);
+  const isMobileViewport = useMobileViewport();
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [mobileLiveLoupeOpen, setMobileLiveLoupeOpen] = useState(false);
+  const mobileSheetBodyId = useId();
   const stageRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const leaderRef = useRef<SVGGElement>(null);
@@ -252,7 +258,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         const endX = lensBounds.left - stageBounds.left - stage.clientLeft + lensBounds.width / 2;
         const endY = lensBounds.top - stageBounds.top - stage.clientTop + lensBounds.height / 2;
         if (badge) {
-          badge.style.left = `${endX}px`;
+          const badgeHalf = (badge.offsetWidth || 84) / 2;
+          const badgeX = Math.min(stage.clientWidth - badgeHalf - 8, Math.max(badgeHalf + 8, endX));
+          badge.style.left = `${badgeX}px`;
           badge.style.top = `${endY + lensBounds.height / 2 + 6}px`;
         }
         if (loupeAnchor?.visible) {
@@ -267,7 +275,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     for (const [id, element] of calloutElements.current) {
       const point = callouts.find((callout) => callout.id === id);
       element.style.visibility = point?.visible ? 'visible' : 'hidden';
-      if (point?.visible) element.style.transform = `translate(${point.x + offsetX}px,${point.y + offsetY}px) translate(-50%,-50%)`;
+      if (point?.visible && stage) {
+        const clamp = (center: number, extent: number, size: number) => {
+          const inset = Math.min(size / 2 + 8, extent / 2);
+          return Math.min(extent - inset, Math.max(inset, center));
+        };
+        const x = clamp(point.x + offsetX, stage.clientWidth, element.offsetWidth);
+        const y = clamp(point.y + offsetY, stage.clientHeight, element.offsetHeight);
+        element.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+      }
     }
   };
 
@@ -429,10 +445,20 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     return steps[actualIdx];
   }, [guideDirection, guideStepIndex, model.steps]);
 
-  const isLiveBuildLoupeActive = mode === 'build' && !isBuildComplete && (
+  const canShowLiveBuildLoupe = mode === 'build' && !isBuildComplete && (
     activeInteraction === 'cam-lock' || activeInteraction === 'screw' ||
     activeInteraction === 'tap-hammer' || activeInteraction === 'click-latch'
   );
+  const isLiveBuildLoupeActive = canShowLiveBuildLoupe && (!isMobileViewport || mobileLiveLoupeOpen);
+  const showMobileSheet = mobileSheetExpanded;
+  const selectPart = (id: string | null) => {
+    setSelectedPartId(id);
+    if (isMobileViewport && mode === 'inspect') setMobileSheetExpanded(id !== null);
+  };
+  useEffect(() => {
+    setMobileSheetExpanded(mode === 'build' && isBuildComplete);
+    setMobileLiveLoupeOpen(false);
+  }, [mode, model.meta.id, isBuildComplete]);
   const canRotateBuildPart = activeInteraction === 'snap' && !!activeBuildTask?.needsAlignment;
 
   useEffect(() => {
@@ -1096,7 +1122,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     const normalized = (value?: string) => value?.trim().replace(/[。！.!]+$/, '');
     return !!normalized(message) && others.every((other) => normalized(other) !== normalized(message));
   };
-  const nextStep = model.steps[assemble ? guideStepIndex + 1 : model.steps.length - guideStepIndex - 2];
+  const isLastGuideStep = guideStepIndex >= model.steps.length - 1;
+  const guideAutoLabel = t(guideAutoPlay ? 'pauseAuto' : assemble ? 'autoInstall' : 'autoDisassemble');
   const modeTabs: { id: AppMode; label: string }[] = [
     { id: 'inspect', label: t('mode.inspect') },
     { id: 'guide', label: t('mode.guide') },
@@ -1117,6 +1144,165 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     </span>
   );
   const checkedCount = prep?.checklist.filter((item) => checked[item.id] === 'checked').length ?? 0;
+
+  const guidePartCount = guide?.partIds.length ?? 0;
+  const panelCount = model.parts.filter((part) => part.category !== 'hardware').length;
+  const sheetInfo = mode === 'guide' ? {
+    meta: t('stepOf', { step: guideStepIndex + 1, total: model.steps.length }),
+    title: guideTitle,
+    badge: t('stepPartCount', { count: guidePartCount }),
+    tone: 'step' as const,
+  } : mode === 'build' ? {
+    meta: isBuildComplete
+      ? t('finished')
+      : t('stepOf', { step: Math.min(builtTaskCount + 1, model.buildTasks.length), total: model.buildTasks.length }),
+    title: isBuildComplete ? t('congratulations', { series: model.meta.series }) : activeBuildTask?.label,
+    badge: isBuildComplete ? t('completed') : buildFeedback ? t('misaligned') : actionLabel,
+    tone: isBuildComplete ? ('done' as const) : buildFeedback ? ('warn' as const) : ('step' as const),
+  } : {
+    meta: selectedPart
+      ? (selectedPart.dimensions || t('partDetails'))
+      : `${model.meta.dimensions} · ${t('partCounts', { panels: panelCount, hardware: model.meta.hardwareCount })}`,
+    title: selectedPart?.name ?? `${model.meta.series} · ${model.meta.cnName}`,
+    badge: selectedPart ? t('partDetails') : t(inspectFlat ? 'prepDrawer' : 'partIndex'),
+    tone: 'default' as const,
+  };
+  const stageControls = <>
+    {mode === 'inspect' && (
+      <div className="stage-center-dock inspect-dock" role="region" aria-label={t('explode')}>
+        <ScaleSlider
+          value={inspectFlat ? 0 : explode}
+          onChange={(v) => {
+            if (inspectFlat) setInspectFlat(false);
+            setExplode(v);
+          }}
+        />
+        <button
+          type="button"
+          className={`paper-button${!inspectFlat && explode > 0.05 ? ' primary' : ''}`}
+          onClick={() => {
+            soundEngine.playUiPress();
+            if (inspectFlat) {
+              setInspectFlat(false);
+              setExplode(1);
+            } else {
+              setExplode(explode > 0.05 ? 0 : 1);
+            }
+          }}
+        >
+          {!inspectFlat && explode > 0.05 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          <span>{!inspectFlat && explode > 0.05 ? t('collapse') : t('expand')}</span>
+        </button>
+        <button
+          type="button"
+          className={`paper-button${inspectFlat ? ' primary' : ''}`}
+          aria-pressed={inspectFlat}
+          onClick={() => {
+            soundEngine.playUiPress();
+            const nextFlat = !inspectFlat;
+            setInspectFlat(nextFlat);
+            if (nextFlat) setExplode(0);
+          }}
+        >
+          <LayoutGrid size={13} />
+          <span>{t('flatLay')}</span>
+        </button>
+      </div>
+    )}
+
+    {mode === 'guide' && (
+      <div className="stage-center-dock guide-theater-bar" role="region" aria-label={t('mode.guide')}>
+        <nav className="guide-step-dots" aria-label={t('jumpStep')}>
+          {model.steps.map((step, i) => (
+            <button
+              key={step.index}
+              type="button"
+              aria-current={i === guideStepIndex ? 'step' : undefined}
+              aria-label={t('step', { step: i + 1 })}
+              title={t('step', { step: i + 1 })}
+              onClick={() => handleGuideStepChange(i)}
+            />
+          ))}
+        </nav>
+        <div className={`guide-theater-controls${isMobileViewport && isLastGuideStep ? ' guide-handoff' : ''}`}>
+          <button
+            type="button"
+            className="paper-button icon guide-start-btn"
+            disabled={guideStepIndex === 0}
+            aria-label={t('guideStartOver')}
+            title={t('guideStartOver')}
+            onClick={() => handleGuideStepChange(0)}
+          >
+            <SkipBack size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="paper-button icon"
+            disabled={guideStepIndex === 0}
+            aria-label={t('previous')}
+            title={t('previous')}
+            onClick={() => handleGuideStepChange(guideStepIndex - 1)}
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="paper-button guide-auto-btn"
+            aria-label={guideAutoLabel}
+            title={guideAutoLabel}
+            aria-keyshortcuts="Space"
+            onClick={toggleGuideAutoPlay}
+          >
+            {guideAutoPlay ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+            <span>{t(guideAutoPlay ? 'pause' : 'guideAutoShort')}</span>
+          </button>
+          <button
+            type="button"
+            className="paper-button guide-replay-btn"
+            aria-label={t('replay')}
+            title={t('replay')}
+            onClick={() => {
+              setGuideAutoPlay(false);
+              setGuideReplayToken((n) => n + 1);
+              soundEngine.playUiPress();
+            }}
+          >
+            <RotateCw size={13} aria-hidden="true" />
+            <span>{t('guideReplayShort')}</span>
+          </button>
+          <button
+            type="button"
+            className={`paper-button ${isMobileViewport && isLastGuideStep ? 'primary guide-build-btn' : 'guide-next-btn'}`}
+            disabled={isLastGuideStep && !isMobileViewport}
+            onClick={() => {
+              if (isLastGuideStep) switchMode('build');
+              else handleGuideStepChange(guideStepIndex + 1);
+            }}
+          >
+            <span>{t(isLastGuideStep ? (isMobileViewport ? 'startBuild' : 'guideLastStep') : 'upNext')}</span>
+            {isLastGuideStep && !isMobileViewport ? <Check size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+    )}
+
+  </>;
+  const buildControls = isBuildComplete ? <>
+    <button
+      type="button"
+      className="paper-button"
+      onClick={() => {
+        if (isMobileViewport) setMobileSheetExpanded(false);
+        handleWobbleTest();
+      }}
+    >
+      {t('wobble')}
+    </button>
+    <button type="button" className="paper-button primary" onClick={onBackHome}>
+      <span>{t('backShelf')}</span>
+      <ArrowRight size={15} />
+    </button>
+  </> : renderPrimaryInteractionControl(isMobileViewport);
 
   return (
     <div className="studio-shell paper-studio">
@@ -1166,7 +1352,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
           }}>
             <FurnitureViewport model={model} variant="workbench" {...viewportProps} {...paperModeProps}
-              explode={inspectFlat ? 0 : explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
+              explode={inspectFlat ? 0 : explode} selectedPartId={selectedPartId} onSelectPart={selectPart}
               onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
               guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
               buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
@@ -1198,132 +1384,19 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           {callouts.map((callout) => <button key={callout.id} className="paper-callout"
             ref={(element) => { if (element) calloutElements.current.set(callout.id, element); else calloutElements.current.delete(callout.id); }}
             {...highlightProps(callout.partIds)} onClick={() => {
-              if (mode === 'inspect') setSelectedPartId(callout.partIds?.[0] ?? null);
+              if (mode === 'inspect') selectPart(callout.partIds?.[0] ?? null);
               if (callout.partIds) {
                 highlight(callout.partIds);
                 const targetId = callout.partIds[0];
                 const row = Array.from(stageRef.current?.parentElement?.querySelectorAll<HTMLElement>('[data-manual-parts]') ?? []).find((el) =>
                   el.dataset.manualParts?.split(' ').includes(targetId));
-                row?.scrollIntoView({ block: 'nearest' });
+                if (!isMobileViewport || showMobileSheet) row?.scrollIntoView({ block: 'nearest' });
               }
             }}>
             {callout.text}{callout.sub && <small>{callout.sub}</small>}
           </button>)}
 
-          {mode === 'inspect' && (
-            <div className="stage-center-dock inspect-dock" role="region" aria-label={t('explode')}>
-              <ScaleSlider
-                value={inspectFlat ? 0 : explode}
-                onChange={(v) => {
-                  if (inspectFlat) setInspectFlat(false);
-                  setExplode(v);
-                }}
-              />
-              <button
-                type="button"
-                className={`paper-button${!inspectFlat && explode > 0.05 ? ' primary' : ''}`}
-                onClick={() => {
-                  soundEngine.playUiPress();
-                  if (inspectFlat) {
-                    setInspectFlat(false);
-                    setExplode(1);
-                  } else {
-                    setExplode(explode > 0.05 ? 0 : 1);
-                  }
-                }}
-              >
-                {!inspectFlat && explode > 0.05 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                <span>{!inspectFlat && explode > 0.05 ? t('collapse') : t('expand')}</span>
-              </button>
-              <button
-                type="button"
-                className={`paper-button${inspectFlat ? ' primary' : ''}`}
-                aria-pressed={inspectFlat}
-                onClick={() => {
-                  soundEngine.playUiPress();
-                  const nextFlat = !inspectFlat;
-                  setInspectFlat(nextFlat);
-                  if (nextFlat) setExplode(0);
-                }}
-              >
-                <LayoutGrid size={13} />
-                <span>{t('flatLay')}</span>
-              </button>
-              <button
-                type="button"
-                className="paper-button"
-                onClick={() => {
-                  if (inspectFlat) setInspectFlat(false);
-                  handleWobbleTest();
-                }}
-              >
-                <Activity size={13} />
-                <span>{t('wobbleShort')}</span>
-              </button>
-            </div>
-          )}
-
-          {mode === 'guide' && (
-            <div className="stage-center-dock guide-theater-bar" role="region" aria-label={t('mode.guide')}>
-              <nav className="guide-step-dots" aria-label={t('jumpStep')}>
-                {model.steps.map((step, i) => (
-                  <button
-                    key={step.index}
-                    type="button"
-                    aria-current={i === guideStepIndex ? 'step' : undefined}
-                    aria-label={t('step', { step: i + 1 })}
-                    title={t('step', { step: i + 1 })}
-                    onClick={() => handleGuideStepChange(i)}
-                  />
-                ))}
-              </nav>
-              <div className="guide-theater-controls">
-                <button
-                  type="button"
-                  className="paper-button icon"
-                  disabled={guideStepIndex === 0}
-                  aria-label={t('previous')}
-                  title={t('previous')}
-                  onClick={() => handleGuideStepChange(guideStepIndex - 1)}
-                >
-                  <ArrowLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  className={`paper-button guide-auto-btn${guideAutoPlay ? ' primary' : ''}`}
-                  aria-pressed={guideAutoPlay}
-                  aria-keyshortcuts="Space"
-                  onClick={toggleGuideAutoPlay}
-                >
-                  {guideAutoPlay ? <Pause size={13} /> : <Play size={13} />}
-                  <span>{guideAutoPlay ? t('pauseAuto') : t(assemble ? 'autoInstall' : 'autoDisassemble')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="paper-button icon"
-                  disabled={!nextStep}
-                  aria-label={t('upNext')}
-                  title={t('upNext')}
-                  onClick={() => handleGuideStepChange(guideStepIndex + 1)}
-                >
-                  <ArrowRight size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="paper-button icon"
-                  aria-label={t('replay')}
-                  title={t('replay')}
-                  onClick={() => {
-                    setGuideAutoPlay(false);
-                    setGuideReplayToken((n) => n + 1);
-                    soundEngine.playUiPress();
-                  }}
-                >
-                  <RotateCcw size={13} />
-                </button>
-              </div>
-            </div>
-          )}
+          {!isMobileViewport && stageControls}
 
           {mode === 'build' && !isBuildComplete && <div className="build-kbd-strip">
             {canRotateBuildPart && keyHint('R', t('kbd.rotate'), pressedKeys.has('KeyR'))}
@@ -1331,9 +1404,25 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               (activeInteraction === 'slide-track' && isAnyKeyDown(pressedKeys, SLIDE_KEYS)))}
           </div>}
 
-          <div className="paper-stage-bottom">
+          {isMobileViewport && canShowLiveBuildLoupe && (
+            <button
+              type="button"
+              className="paper-button mobile-live-loupe-toggle"
+              aria-label={t('liveLoupe')}
+              title={t('liveLoupe')}
+              aria-pressed={mobileLiveLoupeOpen}
+              onClick={() => {
+                soundEngine.playUiPress();
+                setMobileLiveLoupeOpen((open) => !open);
+              }}
+            >
+              <ZoomIn size={14} aria-hidden="true" />
+              <span>3D</span>
+            </button>
+          )}
+          <div className={`paper-stage-bottom${isMobileViewport && canShowLiveBuildLoupe ? ' has-loupe-toggle' : ''}`}>
             <div className="paper-micro-controls">
-              {mode === 'build' && !isBuildComplete && (
+              {!isMobileViewport && mode === 'build' && !isBuildComplete && (
                 <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
                   onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>
               )}
@@ -1347,162 +1436,184 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           </div>
         </section>
 
-        <aside className="paper-dock" aria-label={t('assemblyManual')}>
-          {(mode === 'guide' || mode === 'build') && <div className="paper-progress" role="progressbar" aria-label={t('progress')} aria-valuemax={100}
-            aria-valuenow={Math.round(mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100)}>
-            <span style={{ width: `${mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100}%` }} />
-          </div>}
-          <div className="paper-dock-body" key={mode}>
-            {mode === 'guide' && guide && <>
-              <div className="paper-meta">
-                <span>{t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })} {guide.estimatedMinutesLeft != null && assemble && <small>· {t('remaining', { count: guide.estimatedMinutesLeft })}</small>}</span>
-                <div className="paper-segment">
-                  <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>{t('assemble')}</button>
-                  <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>{t('disassemble')}</button>
-                </div>
-              </div>
-              <h1>{guideTitle}</h1>
-              {distinct(guideDescription, guideTitle) && <p className="paper-description">{guideDescription}</p>}
-              {distinct(guideTip, guideTitle, guideDescription) && <p className="paper-caution"><CautionIcon size={16} /><span>{guideTip}</span></p>}
-              <section className="paper-block">
-                <h2>{t('need')}</h2>
-                <div className="paper-rules">
-                  {guide.needItems?.length ? guide.needItems.map((need, i) => (
-                    <button className="paper-part-row" key={i} {...highlightProps(need.highlightPartIds)} data-manual-parts={need.highlightPartIds?.join(' ')}
-                      onClick={() => highlight(need.highlightPartIds)}>
-                      <PartIcon kind={getIconForPartId('', need.iconKind)} size={27} />
-                      {need.code && <span className="paper-letter">{need.code}</span>}
-                      <span className="paper-row-label"><strong>{need.name}</strong>{need.spec && <small>{need.spec}</small>}</span>
-                      {need.qty && <b>{/^\d+$/.test(need.qty) ? `${need.qty}×` : need.qty}</b>}
-                    </button>
-                  )) : guide.hardwareSummary.split('·').map((line) => line.trim()).filter(Boolean).reduce<Array<{ label: string; qty?: string }>>((acc, token) => {
-                    if (/^\d+\s*[件枚颗只把套个×xX]$/.test(token) && acc.length > 0 && !acc[acc.length - 1].qty) {
-                      acc[acc.length - 1].qty = token;
-                    } else {
-                      const match = token.match(/^(.+?)\s*[×xX]\s*(\d+\S*)$/);
-                      if (match) acc.push({ label: match[1].trim(), qty: `${match[2]}×` });
-                      else acc.push({ label: token });
-                    }
-                    return acc;
-                  }, []).map((row, i) => (
-                    <div className="paper-part-row" key={i}>
-                      <span className="paper-row-label"><strong>{row.label}</strong></span>
-                      {row.qty && <b>{row.qty}</b>}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </>}
-
-            {mode === 'build' && <>
-              <div className="paper-meta"><span>{isBuildComplete ? t('finished') : t('stepOf', { step: builtTaskCount + 1, total: model.buildTasks.length })}</span>
-                <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />{t('restart')}</button></div>
-              {isBuildComplete ? <>
-                <span className="paper-check large"><Check size={24} /></span>
-                <h1>{t('congratulations', { series: model.meta.series })}</h1><p className="paper-description">{t('savedCompletion')}</p>
-              </> : <>
-                <h1>{activeBuildTask?.label}</h1>{renderStatusBadge()}
-                {distinct(activeBuildTask?.sublabel, activeBuildTask?.label) && <p className="paper-description">{activeBuildTask?.sublabel}</p>}
-                {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{t('misaligned')}</span></p>}
-              </>}
-              <section className="paper-block"><h2>{t('checklist')}</h2><div className="paper-rules">
-                {model.buildTasks.map((task, index) => <button key={task.id} type="button" className="paper-part-row"
-                  ref={index === activeBuildTaskIndex ? activeTrayRef : undefined}
-                  aria-current={index === activeBuildTaskIndex ? 'step' : undefined} {...highlightProps(task.partIds)}
-                  onClick={() => highlight(task.partIds)}>
-                  <PartIcon kind={getIconForPartId(task.primaryPartId, partMap[task.primaryPartId]?.iconKind)} />
-                  <span className="paper-row-label">{task.label}</span>
-                  {index < builtTaskCount ? <span className="paper-check"><Check size={12} /></span> : <small>{index + 1}</small>}
-                </button>)}
-              </div></section>
-            </>}
-
-            {mode === 'inspect' && (selectedPart ? <>
-              <div className="paper-meta"><span>{t('partDetails')}</span><button className="paper-button icon" aria-label={t('closeDetails')} onClick={() => setSelectedPartId(null)}><X size={16} /></button></div>
-              <PartIcon kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)} size={58} />
-              <h1>{selectedPart.name}</h1><p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
-              <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{selectedPart.material}</dd></div></dl>
-              <div className="paper-two-notes">
-                {selectedPart.tip && <section><h2>{t('assemblyNotes')}</h2><p>{selectedPart.tip}</p></section>}
-                {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>{t('disassemblyNotes')}</h2><p>{selectedPart.disassembleTip}</p></section>}
-              </div>
-            </> : <>
-              {prep && (
-                <div className="paper-segment paper-prep-tabs">
-                  <button aria-pressed={inspectPanelTab === 'overview'} onClick={() => setInspectPanelTab('overview')}>{t('partIndex')}</button>
-                  <button aria-pressed={inspectPanelTab === 'prep'} onClick={() => setInspectPanelTab('prep')}>{t('prepDrawer')}</button>
-                </div>
-              )}
-              {prep && inspectPanelTab === 'prep' ? <>
+        <div className="paper-sheet-slot">
+          <aside className="paper-dock" data-expanded={showMobileSheet} aria-label={t('assemblyManual')}>
+            {isMobileViewport && (
+              <MobileSheetHandle
+                expanded={showMobileSheet}
+                onChange={setMobileSheetExpanded}
+                controls={mobileSheetBodyId}
+                label={t('assemblyManual')}
+              >
+                <span className="mobile-sheet-summary">
+                  <small>{sheetInfo.meta}</small>
+                  <strong>{sheetInfo.title}</strong>
+                </span>
+                {sheetInfo.badge && (
+                  <span className="mobile-sheet-badge" data-tone={sheetInfo.tone}>{sheetInfo.badge}</span>
+                )}
+              </MobileSheetHandle>
+            )}
+            {(mode === 'guide' || mode === 'build') && <div className="paper-progress" role="progressbar" aria-label={t('progress')} aria-valuemax={100}
+              aria-valuenow={Math.round(mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100)}>
+              <span style={{ width: `${mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100}%` }} />
+            </div>}
+            <div className="paper-dock-body" id={mobileSheetBodyId} key={mode}>
+              {mode === 'guide' && guide && <>
                 <div className="paper-meta">
-                  <span>{prepTab === 'tools' ? t('preparation') : t('checked', { current: checkedCount, total: prep.checklist.length })}</span>
+                  <span>{t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })} {guide.estimatedMinutesLeft != null && assemble && <small>· {t('remaining', { count: guide.estimatedMinutesLeft })}</small>}</span>
                   <div className="paper-segment">
-                    <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
-                    <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>{t('parts')}</button>
+                    <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>{t('assemble')}</button>
+                    <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>{t('disassemble')}</button>
                   </div>
                 </div>
-                {prepTab === 'tools' ? <>
-                  <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
-                  <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
-                    <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
-                    <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
-                  </details>)}</div>
-                </> : <>
-                  {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
-                    <h2>{hardware ? t('hardware') : t('panels')}</h2>
-                    <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
-                      <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
-                        <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
-                          onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
-                          <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={27} />
-                          {item.code && <span className="paper-letter">{item.code}</span>}
-                          <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
-                          <b>{item.qty}×</b>
-                          {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
-                        </button>
-                        <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
-                          onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
-                          {checked[item.id] === 'missing' ? t('markedMissing') : t('missing')}
-                        </button>
+                <h1>{guideTitle}</h1>
+                {distinct(guideDescription, guideTitle) && <p className="paper-description">{guideDescription}</p>}
+                {distinct(guideTip, guideTitle, guideDescription) && <p className="paper-caution"><CautionIcon size={16} /><span>{guideTip}</span></p>}
+                <section className="paper-block">
+                  <h2>{t('need')}</h2>
+                  <div className="paper-rules">
+                    {guide.needItems?.length ? guide.needItems.map((need, i) => (
+                      <button className="paper-part-row" key={i} {...highlightProps(need.highlightPartIds)} data-manual-parts={need.highlightPartIds?.join(' ')}
+                        onClick={() => highlight(need.highlightPartIds)}>
+                        <PartIcon kind={getIconForPartId('', need.iconKind)} size={27} />
+                        {need.code && <span className="paper-letter">{need.code}</span>}
+                        <span className="paper-row-label"><strong>{need.name}</strong>{need.spec && <small>{need.spec}</small>}</span>
+                        {need.qty && <b>{/^\d+$/.test(need.qty) ? `${need.qty}×` : need.qty}</b>}
+                      </button>
+                    )) : guide.hardwareSummary.split('·').map((line) => line.trim()).filter(Boolean).reduce<Array<{ label: string; qty?: string }>>((acc, token) => {
+                      if (/^\d+\s*[件枚颗只把套个×xX]$/.test(token) && acc.length > 0 && !acc[acc.length - 1].qty) {
+                        acc[acc.length - 1].qty = token;
+                      } else {
+                        const match = token.match(/^(.+?)\s*[×xX]\s*(\d+\S*)$/);
+                        if (match) acc.push({ label: match[1].trim(), qty: `${match[2]}×` });
+                        else acc.push({ label: token });
+                      }
+                      return acc;
+                    }, []).map((row, i) => (
+                      <div className="paper-part-row" key={i}>
+                        <span className="paper-row-label"><strong>{row.label}</strong></span>
+                        {row.qty && <b>{row.qty}</b>}
                       </div>
-                    ))}</div>
-                  </section>)}
-                  {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
-                </>}
-              </> : <>
-                <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
-                <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
-                <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
-                  <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
-                <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
-                  <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
-                    onClick={() => setSelectedPartId(part.id)}>
-                    <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
-                    <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
-                    <ChevronRight size={14} />
-                  </button>
-                ))}</div></section>
+                    ))}
+                  </div>
+                </section>
               </>}
-            </>)}
-          </div>
 
-          <footer className="paper-dock-footer">
-            {mode === 'inspect' && (
-              <button type="button" className="paper-button primary grow" onClick={() => switchMode('guide')}>
-                <span>{t('nextStationGuide')}</span><ArrowRight size={16} />
-              </button>
-            )}
-            {mode === 'guide' && (
-              <button type="button" className="paper-button primary grow" onClick={() => switchMode('build')}>
-                <span>{t('startBuild')}</span><ArrowRight size={16} />
-              </button>
-            )}
-            {mode === 'build' && (isBuildComplete ? <>
-              <button className="paper-button" onClick={handleWobbleTest}>{t('wobble')}</button>
-              <button className="paper-button primary" onClick={onBackHome}>{t('backShelf')} <ArrowRight size={15} /></button>
-            </> : renderPrimaryInteractionControl())}
-          </footer>
-        </aside>
+              {mode === 'build' && <>
+                <div className="paper-meta"><span>{isBuildComplete ? t('finished') : t('stepOf', { step: builtTaskCount + 1, total: model.buildTasks.length })}</span>
+                  <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />{t('restart')}</button></div>
+                {isBuildComplete ? <>
+                  <span className="paper-check large"><Check size={24} /></span>
+                  <h1>{t('congratulations', { series: model.meta.series })}</h1><p className="paper-description">{t('savedCompletion')}</p>
+                </> : <>
+                  <h1>{activeBuildTask?.label}</h1>{renderStatusBadge()}
+                  {isMobileViewport && <button type="button" className="paper-button mobile-build-hints"
+                    aria-pressed={buildShowHints} onClick={toggleBuildHints}>
+                    {t(buildShowHints ? 'hideGhost' : 'showGhost')}
+                  </button>}
+                  {distinct(activeBuildTask?.sublabel, activeBuildTask?.label) && <p className="paper-description">{activeBuildTask?.sublabel}</p>}
+                  {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{t('misaligned')}</span></p>}
+                </>}
+                <section className="paper-block"><h2>{t('checklist')}</h2><div className="paper-rules">
+                  {model.buildTasks.map((task, index) => <button key={task.id} type="button" className="paper-part-row"
+                    ref={index === activeBuildTaskIndex ? activeTrayRef : undefined}
+                    aria-current={index === activeBuildTaskIndex ? 'step' : undefined} {...highlightProps(task.partIds)}
+                    onClick={() => highlight(task.partIds)}>
+                    <PartIcon kind={getIconForPartId(task.primaryPartId, partMap[task.primaryPartId]?.iconKind)} />
+                    <span className="paper-row-label">{task.label}</span>
+                    {index < builtTaskCount ? <span className="paper-check"><Check size={12} /></span> : <small>{index + 1}</small>}
+                  </button>)}
+                </div></section>
+              </>}
+
+              {mode === 'inspect' && (selectedPart ? <>
+                <div className="paper-meta"><span>{t('partDetails')}</span><button className="paper-button icon" aria-label={t('closeDetails')} onClick={() => selectPart(null)}><X size={16} /></button></div>
+                <PartIcon kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)} size={58} />
+                <h1>{selectedPart.name}</h1><p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
+                <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{selectedPart.material}</dd></div></dl>
+                <div className="paper-two-notes">
+                  {selectedPart.tip && <section><h2>{t('assemblyNotes')}</h2><p>{selectedPart.tip}</p></section>}
+                  {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>{t('disassemblyNotes')}</h2><p>{selectedPart.disassembleTip}</p></section>}
+                </div>
+              </> : <>
+                {prep && (
+                  <div className="paper-segment paper-prep-tabs">
+                    <button aria-pressed={inspectPanelTab === 'overview'} onClick={() => setInspectPanelTab('overview')}>{t('partIndex')}</button>
+                    <button aria-pressed={inspectPanelTab === 'prep'} onClick={() => setInspectPanelTab('prep')}>{t('prepDrawer')}</button>
+                  </div>
+                )}
+                {prep && inspectPanelTab === 'prep' ? <>
+                  <div className="paper-meta">
+                    <span>{prepTab === 'tools' ? t('preparation') : t('checked', { current: checkedCount, total: prep.checklist.length })}</span>
+                    <div className="paper-segment">
+                      <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
+                      <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>{t('parts')}</button>
+                    </div>
+                  </div>
+                  {prepTab === 'tools' ? <>
+                    <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
+                    <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
+                      <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
+                      <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
+                    </details>)}</div>
+                  </> : <>
+                    {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
+                      <h2>{hardware ? t('hardware') : t('panels')}</h2>
+                      <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
+                        <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
+                          <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
+                            onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
+                            <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={27} />
+                            {item.code && <span className="paper-letter">{item.code}</span>}
+                            <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
+                            <b>{item.qty}×</b>
+                            {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
+                          </button>
+                          <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
+                            onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
+                            {checked[item.id] === 'missing' ? t('markedMissing') : t('missing')}
+                          </button>
+                        </div>
+                      ))}</div>
+                    </section>)}
+                    {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
+                  </>}
+                </> : <>
+                  <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
+                  <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
+                  <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
+                    <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
+                  <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
+                    <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
+                      onClick={() => selectPart(part.id)}>
+                      <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
+                      <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
+                      <ChevronRight size={14} />
+                    </button>
+                  ))}</div></section>
+                </>}
+              </>)}
+            </div>
+
+            {(!isMobileViewport || mode === 'inspect') && <footer className="paper-dock-footer">
+              {mode === 'inspect' && (
+                <button type="button" className="paper-button primary grow" onClick={() => switchMode('guide')}>
+                  <span>{t('nextStationGuide')}</span><ArrowRight size={16} />
+                </button>
+              )}
+              {mode === 'guide' && (
+                <button type="button" className="paper-button primary grow" onClick={() => switchMode('build')}>
+                  <span>{t('startBuild')}</span><ArrowRight size={16} />
+                </button>
+              )}
+              {mode === 'build' && buildControls}
+            </footer>}
+          </aside>
+        </div>
+        {isMobileViewport && <footer className="mobile-workbench-actions">
+          {mode === 'build' ? buildControls : stageControls}
+        </footer>}
       </div>
     </div>
   );

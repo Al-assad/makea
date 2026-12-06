@@ -117,6 +117,7 @@ export type FurnitureCategory =
   | 'storage'
   | 'shelf'
   | 'chair'
+  | 'sofa'
   | 'desk';
 
 export type DifficultyLevel = '轻松' | '适中' | '进阶';

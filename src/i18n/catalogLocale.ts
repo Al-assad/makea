@@ -2,12 +2,12 @@ import type { DifficultyLevel, FurnitureCategory, IkeaCatalogItem } from '../typ
 import type { Locale, LocalizedCatalogItem, NonSourceLocale } from './types';
 
 export const CATEGORY_LABELS: Record<Locale, Record<FurnitureCategory, string>> = {
-  'zh-CN': { stool: '凳子', table: '桌几', storage: '储物', shelf: '书架与搁架', chair: '椅子', desk: '书桌与办公' },
-  en: { stool: 'Stools', table: 'Tables', storage: 'Storage', shelf: 'Bookcases & shelving', chair: 'Chairs', desk: 'Desks & office' },
-  ja: { stool: 'スツール・踏み台', table: 'テーブル', storage: '収納家具', shelf: '本棚・シェルフ', chair: 'チェア', desk: 'デスク・オフィス' },
-  ko: { stool: '스툴·발판', table: '테이블', storage: '수납가구', shelf: '책장·선반', chair: '의자', desk: '책상·사무용 가구' },
-  de: { stool: 'Hocker', table: 'Tische', storage: 'Aufbewahrung', shelf: 'Bücherregale & Regale', chair: 'Stühle', desk: 'Schreibtische & Büro' },
-  sv: { stool: 'Pallar', table: 'Bord', storage: 'Förvaring', shelf: 'Bokhyllor och hyllor', chair: 'Stolar', desk: 'Skrivbord och kontor' },
+  'zh-CN': { stool: '凳子', table: '桌几', storage: '储物', shelf: '书架与搁架', chair: '椅子', sofa: '沙发', desk: '书桌与办公' },
+  en: { stool: 'Stools', table: 'Tables', storage: 'Storage', shelf: 'Bookcases & shelving', chair: 'Chairs', sofa: 'Sofas', desk: 'Desks & office' },
+  ja: { stool: 'スツール・踏み台', table: 'テーブル', storage: '収納家具', shelf: '本棚・シェルフ', chair: 'チェア', sofa: 'ソファ', desk: 'デスク・オフィス' },
+  ko: { stool: '스툴·발판', table: '테이블', storage: '수납가구', shelf: '책장·선반', chair: '의자', sofa: '소파', desk: '책상·사무용 가구' },
+  de: { stool: 'Hocker', table: 'Tische', storage: 'Aufbewahrung', shelf: 'Bücherregale & Regale', chair: 'Stühle', sofa: 'Sofas', desk: 'Schreibtische & Büro' },
+  sv: { stool: 'Pallar', table: 'Bord', storage: 'Förvaring', shelf: 'Bokhyllor och hyllor', chair: 'Stolar', sofa: 'Soffor', desk: 'Skrivbord och kontor' },
 };
 
 const DIFFICULTY: Record<Locale, Record<DifficultyLevel, string>> = {
@@ -20,12 +20,12 @@ const DIFFICULTY: Record<Locale, Record<DifficultyLevel, string>> = {
 };
 
 export const CATEGORY_SHORT_LABELS: Record<Locale, Record<FurnitureCategory, string>> = {
-  'zh-CN': { stool: '凳子', table: '桌几', storage: '储物', shelf: '书架', chair: '椅子', desk: '办公' },
-  en: { stool: 'Stools', table: 'Tables', storage: 'Storage', shelf: 'Shelves', chair: 'Chairs', desk: 'Desks' },
-  ja: { stool: 'スツール', table: 'テーブル', storage: '収納', shelf: '棚', chair: 'チェア', desk: 'デスク' },
-  ko: { stool: '스툴', table: '테이블', storage: '수납', shelf: '선반', chair: '의자', desk: '책상' },
-  de: { stool: 'Hocker', table: 'Tische', storage: 'Stauraum', shelf: 'Regale', chair: 'Stühle', desk: 'Büro' },
-  sv: { stool: 'Pallar', table: 'Bord', storage: 'Förvaring', shelf: 'Hyllor', chair: 'Stolar', desk: 'Bänk' },
+  'zh-CN': { stool: '凳子', table: '桌几', storage: '储物', shelf: '书架', chair: '椅子', sofa: '沙发', desk: '办公' },
+  en: { stool: 'Stools', table: 'Tables', storage: 'Storage', shelf: 'Shelves', chair: 'Chairs', sofa: 'Sofas', desk: 'Desks' },
+  ja: { stool: 'スツール', table: 'テーブル', storage: '収納', shelf: '棚', chair: 'チェア', sofa: 'ソファ', desk: 'デスク' },
+  ko: { stool: '스툴', table: '테이블', storage: '수납', shelf: '선반', chair: '의자', sofa: '소파', desk: '책상' },
+  de: { stool: 'Hocker', table: 'Tische', storage: 'Stauraum', shelf: 'Regale', chair: 'Stühle', sofa: 'Sofas', desk: 'Büro' },
+  sv: { stool: 'Pallar', table: 'Bord', storage: 'Förvaring', shelf: 'Hyllor', chair: 'Stolar', sofa: 'Soffor', desk: 'Bänk' },
 };
 
 export function localizeCategory(category: FurnitureCategory, locale: Locale): string {
@@ -149,7 +149,7 @@ const PRODUCT_NAMES = table(`
 `);
 
 const DEFAULT_NAME: Record<FurnitureCategory, string> = {
-  stool: '凳', table: '边桌', storage: '储物柜', shelf: '搁架单元', chair: '椅子', desk: '书桌',
+  stool: '凳', table: '边桌', storage: '储物柜', shelf: '搁架单元', chair: '椅子', sofa: '沙发', desk: '书桌',
 };
 
 const PRODUCT_SUFFIXES = [...PRODUCT_NAMES].sort(([a], [b]) => b.length - a.length);
@@ -386,7 +386,7 @@ function productSummary(item: IkeaCatalogItem, index: number): string {
     ][index];
   }
   const fallback = { stool: 'step-stool', table: 'four-leg-table', storage: 'cabinet-door',
-    shelf: 'tall-bookcase', chair: 'seating-chair', desk: 'office-desk' };
+    shelf: 'tall-bookcase', chair: 'seating-chair', sofa: 'seating-chair', desk: 'office-desk' };
   return SUMMARIES.get(blueprint?.archetype ?? fallback[item.category])![index];
 }
 

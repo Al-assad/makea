@@ -76,6 +76,7 @@ const defaultBlueprints: Record<IkeaCatalogItem['category'], ParametricBlueprint
   storage: { archetype: 'cabinet-door', dimsCm: [60, 40, 70], finish: 'white' },
   shelf: { archetype: 'tall-bookcase', dimsCm: [80, 28, 180], finish: 'oak' },
   chair: { archetype: 'seating-chair', dimsCm: [48, 50, 85], finish: 'birch' },
+  sofa: { archetype: 'seating-chair', dimsCm: [200, 90, 80], finish: 'warm-grey' },
   desk: { archetype: 'office-desk', dimsCm: [120, 60, 75], finish: 'white' },
 };
 

@@ -976,7 +976,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       const firstFrame = lastMode === undefined;
       const modeChanged = mode !== lastMode;
       const activeGuideChanged = guideIndex !== lastGuideIndex
-        || p.guideDirection !== lastDirection || p.guideReplayToken !== lastReplay;
+        || p.guideDirection !== lastDirection;
       const cameraReset = (p.resetCameraToken ?? 0) > 0 && p.resetCameraToken !== lastCameraReset;
       const stageChanged = modeChanged || (mode === 'guide' && activeGuideChanged) || (mode === 'build' && taskIndex !== lastTaskIndex);
       const buildCameraNeedsFocus = mode === 'build' && (
@@ -995,7 +995,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       }
 
       if (mode === 'guide') {
-        if (stageChanged) guideAnimElapsedRef.current = 0;
+        if (stageChanged || p.guideReplayToken !== lastReplay) guideAnimElapsedRef.current = 0;
         else if (!p.guidePaused) guideAnimElapsedRef.current += elapsed * (p.guideSlowMotion ? 0.38 : 1);
       }
 

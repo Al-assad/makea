@@ -464,6 +464,7 @@ export function getIconForFurniture(
   if (modelIdOrCategory === 'storage') return 'cabinet';
   if (modelIdOrCategory === 'shelf') return 'shelf';
   if (modelIdOrCategory === 'chair') return 'chair';
+  if (modelIdOrCategory === 'sofa') return 'armchair';
   if (modelIdOrCategory === 'desk') return 'desk';
   return 'cube';
 }
