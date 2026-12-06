@@ -602,21 +602,16 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .stage-fader-pod {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   max-width: 100%;
-  padding: 5px 7px 5px 13px;
+  padding: 4px 5px 4px 14px;
   border: 1px solid var(--stage-outline);
   border-radius: 999px;
-  background: var(--stage-ivory);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 1px 0 var(--stage-lip);
-}
-.stage-fader-pod .paper-button {
-  min-height: 30px;
-  padding: 4px 10px;
-  white-space: nowrap;
+  background: rgba(252, 250, 244, .92);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px -14px rgba(34, 28, 18, .22), 0 1.5px 0 var(--stage-lip);
 }
 .stage-action-group { display: flex; gap: 5px; flex-wrap: wrap; }
 .plaque-top-row, .plaque-title-row, .plaque-specs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
@@ -669,7 +664,7 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   .game-shelf { order: 2; min-height: 300px; max-height: 66dvh; }
   .stage-console { padding-inline: 13px; align-items: flex-start; }
   .stage-console-right { align-items: flex-start; }
-  .stage-fader-pod { border-radius: 18px; padding: 6px 10px; }
+  .stage-fader-pod { border-radius: 20px; padding: 5px 6px 5px 12px; gap: 8px; }
 }
 @media (max-width: 780px), (pointer: coarse) {
   .paper-stage[data-mode="build"] > .build-kbd-strip { display: none; }
@@ -809,4 +804,40 @@ button:is(.paper-button, .g-btn, .lang-trigger, .camera-reset, .makea-sound, .ma
   background: #e8e2d5;
   color: #666156;
   box-shadow: inset 0 1px 2px rgba(47, 39, 23, .10);
+}
+
+/* Integrated explode action pill inside the catalog stage fader pod (avoids pill-in-pill double borders). */
+.game-stage-area .stage-fader-pod button.paper-button {
+  min-height: 30px;
+  padding: 5px 12px;
+  white-space: nowrap;
+  font-weight: 700;
+  border: 1px solid transparent;
+  background: #ece7db;
+  color: var(--ink);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.game-stage-area .stage-fader-pod button.paper-button:not(.primary):hover:not(:disabled) {
+  background: #e2dccb;
+  border-color: transparent;
+}
+.game-stage-area .stage-fader-pod button.paper-button:not(.primary):is(:active, .key-pressed):not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.game-stage-area .stage-fader-pod button.paper-button.primary {
+  background: var(--blue);
+  border-color: #004480;
+  color: #ffffff;
+  box-shadow: 0 1.5px 0 #003a6e;
+}
+.game-stage-area .stage-fader-pod button.paper-button.primary:hover:not(:disabled) {
+  background: #0065ba;
+  border-color: #004480;
+}
+.game-stage-area .stage-fader-pod button.paper-button.primary:is(:active, .key-pressed):not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 .5px 0 #003a6e;
 }

@@ -924,19 +924,29 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (spawnDropStart > 0) {
         const dt = (now - spawnDropStart) / 1000;
-        if (dt < 0.52) {
-          if (dt < 0.16) {
-            const u = dt / 0.16;
-            rootY = (1 - u * u) * 0.12;
-            sy = 1 + (1 - u) * 0.04;
-            sx = 1 - (1 - u) * 0.02;
+        if (dt < 0.95) {
+          if (dt < 0.22) {
+            const u = dt / 0.22;
+            rootY = (1 - u * u) * 0.22;
+            sy = 1 + u * 0.065;
+            sx = 1 / Math.sqrt(sy);
             sz = sx;
           } else {
-            const b = dt - 0.16;
-            const squash = Math.sin(b * 24) * Math.exp(-b * 9.5) * 0.045;
+            const b = dt - 0.22;
+            if (b >= 0.05 && b < 0.30) {
+              const h = (b - 0.05) / 0.25;
+              rootY = 4 * h * (1 - h) * 0.044;
+            } else if (b >= 0.30 && b < 0.48) {
+              const h = (b - 0.30) / 0.18;
+              rootY = 4 * h * (1 - h) * 0.012;
+            }
+            const fadeT = dt > 0.83 ? Math.max(0, (0.95 - dt) / 0.12) : 1;
+            const fade = fadeT * fadeT * (3 - 2 * fadeT);
+            const squash = Math.sin(b * 16.5) * Math.exp(-b * 4.8) * 0.095 * fade;
             sy = 1 - squash;
-            sx = 1 + squash * 0.48;
+            sx = 1 / Math.sqrt(Math.max(0.75, sy));
             sz = sx;
+            rz += Math.sin(b * 12.5) * Math.exp(-b * 5.8) * 0.018 * fade;
           }
         }
       }
