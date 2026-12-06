@@ -253,7 +253,14 @@ small { font-size: 12px; color: var(--quiet); }
   align-items: end; gap: 10px; pointer-events: none;
 }
 .paper-micro-controls { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; align-items: center; }
-.paper-micro-controls .paper-button { min-height: 30px; padding: 4px 9px; }
+.paper-micro-controls .paper-button { min-height: 30px; padding: 4px 10px; }
+.paper-micro-controls .guide-auto-btn.primary {
+  background: var(--blue);
+  border-color: #004480;
+  color: var(--paper-card);
+  box-shadow: 0 1.5px 0 #003a6e;
+}
+.paper-micro-controls .guide-auto-btn.primary:hover { background: #0065ba; }
 .paper-stage-trailing { display: grid; justify-items: end; gap: 5px; text-align: end; }
 .paper-stage-hint { color: var(--quiet); font-size: 12px; }
 .paper-button.camera-reset { min-height: 30px; padding: 4px 9px; pointer-events: auto; white-space: nowrap; box-shadow: none; }

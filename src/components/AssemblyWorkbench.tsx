@@ -222,8 +222,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [prepTab, setPrepTab] = useState<'tools' | 'parts'>('tools');
   const [checked, setChecked] = useState<Partial<Record<string, 'checked' | 'missing'>>>({});
   const [rowHighlight, setRowHighlight] = useState<string[]>([]);
-  const [guidePaused, setGuidePaused] = useState(false);
-  const [guideSlowMotion, setGuideSlowMotion] = useState(false);
+  const [guideAutoPlay, setGuideAutoPlay] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const leaderRef = useRef<SVGGElement>(null);
@@ -365,7 +364,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setGuideStepIndex(0);
     setPrepTab('tools');
     setChecked({});
-    setGuidePaused(false);
+    setGuideAutoPlay(false);
     setRowHighlight([]);
     setGuideDirection('assemble');
     setGuideReplayToken((n) => n + 1);
@@ -571,7 +570,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       soundEngine.playUiPress();
       setMode(nextMode);
       onModeChange(nextMode);
-      setGuidePaused(false);
+      setGuideAutoPlay(false);
       setRowHighlight([]);
       setSelectedPartId(null);
       setBuildFeedback(false);
@@ -585,14 +584,64 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const handleGuideStepChange = useCallback(
     (nextIdx: number) => {
       const clamped = Math.max(0, Math.min(model.steps.length - 1, nextIdx));
+      setGuideAutoPlay(false);
       setGuideStepIndex(clamped);
-      setGuidePaused(false);
       setRowHighlight([]);
       setGuideReplayToken((n) => n + 1);
       soundEngine.playUiPress();
     },
     [model.steps.length],
   );
+
+  const toggleGuideAutoPlay = useCallback(() => {
+    if (guideAutoPlay) {
+      setGuideAutoPlay(false);
+      soundEngine.playUiPress();
+      return;
+    }
+    const lastIdx = Math.max(0, model.steps.length - 1);
+    setRowHighlight([]);
+    if (guideStepIndex >= lastIdx) {
+      setGuideStepIndex(0);
+      setGuideReplayToken((n) => n + 1);
+    } else if (guideStepIndex > 0) {
+      setGuideStepIndex(guideStepIndex + 1);
+      setGuideReplayToken((n) => n + 1);
+    } else {
+      setGuideReplayToken((n) => n + 1);
+    }
+    soundEngine.playUiPress();
+    setGuideAutoPlay(true);
+  }, [guideAutoPlay, guideStepIndex, model.steps.length]);
+
+  useEffect(() => {
+    if (mode !== 'guide' || !guideAutoPlay) return;
+    const steps = model.steps;
+    if (steps.length === 0) {
+      setGuideAutoPlay(false);
+      return;
+    }
+    const actualIdx = guideDirection === 'assemble' ? guideStepIndex : steps.length - 1 - guideStepIndex;
+    const activeStep = steps[actualIdx];
+    const soundTimer = window.setTimeout(() => {
+      soundEngine.playStepComplete(activeStep?.usesAllenKey ? 'screw' : 'snap');
+    }, 380);
+
+    const stepTimer = window.setTimeout(() => {
+      if (guideStepIndex < steps.length - 1) {
+        setGuideStepIndex((prev) => prev + 1);
+        setGuideReplayToken((n) => n + 1);
+      } else {
+        if (guideDirection === 'assemble') soundEngine.playCompleteChime();
+        setGuideAutoPlay(false);
+      }
+    }, 2050);
+
+    return () => {
+      window.clearTimeout(soundTimer);
+      window.clearTimeout(stepTimer);
+    };
+  }, [mode, guideAutoPlay, guideStepIndex, guideDirection, model.steps]);
 
   const handleRotateBuildPart = useCallback(() => {
     if (!activeBuildTask || !activeBuildTask.needsAlignment) return;
@@ -722,10 +771,17 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       }
       if (target?.closest('[role="menu"]')) return;
       const control = target?.closest('button, [role="slider"], summary, a');
-      if (mode === 'guide' && !control && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        event.preventDefault();
-        handleGuideStepChange(guideStepIndex + (event.key === 'ArrowRight' ? 1 : -1));
-        return;
+      if (mode === 'guide' && !control) {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          handleGuideStepChange(guideStepIndex + (event.key === 'ArrowRight' ? 1 : -1));
+          return;
+        }
+        if (event.code === 'Space' || event.key === ' ') {
+          event.preventDefault();
+          if (!event.repeat) toggleGuideAutoPlay();
+          return;
+        }
       }
       if (mode !== 'build') return;
 
@@ -794,7 +850,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     };
   }, [
     mode, guideStepIndex, isBuildComplete, activeInteraction, activeBuildTask, canRotateBuildPart, viewMode, onChangeViewMode,
-    handleGuideStepChange, handleRotateBuildPart, handlePlaceBuildPart, startHoldAction, stopHoldAction, startSlideMotion,
+    handleGuideStepChange, toggleGuideAutoPlay, handleRotateBuildPart, handlePlaceBuildPart, startHoldAction, stopHoldAction, startSlideMotion,
     toggleBuildFocus, toggleBuildHints, clearKeyboardInput, onToggleSound,
   ]);
 
@@ -1048,7 +1104,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     onPointerEnter: () => highlight(ids), onPointerLeave: () => highlight(),
     onFocus: () => highlight(ids), onBlur: () => highlight(),
   });
-  const paperModeProps = { mode, highlightedPartIds: rowHighlight, guidePaused, guideSlowMotion, overlayCallbackRef };
+  const paperModeProps = { mode, highlightedPartIds: rowHighlight, guidePaused: false, guideSlowMotion: false, overlayCallbackRef };
   const actionKeyLabel = activeInteraction === 'slide-track' ? '← / → · A / D' : t('keySpace');
   const actionLabel = t(BUILD_ACTION_LABELS[activeInteraction]) + (activeInteraction === 'tap-hammer' ? ` ×${requiredTaps}` : '');
   const keyHint = (keys: string, label: string, pressed: boolean) => (
@@ -1162,9 +1218,28 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           <div className="paper-stage-bottom">
             <div className="paper-micro-controls">
               {mode === 'guide' && <>
-                <button className="paper-button" onClick={() => { setGuidePaused(false); setGuideReplayToken((n) => n + 1); }}><RotateCcw size={13} />{t('replay')}</button>
-                <button className="paper-button" aria-pressed={guidePaused} onClick={() => setGuidePaused(!guidePaused)}>{guidePaused ? <Play size={13} /> : <Pause size={13} />}{guidePaused ? t('resume') : t('pause')}</button>
-                <button className="paper-button" aria-pressed={guideSlowMotion} onClick={() => setGuideSlowMotion(!guideSlowMotion)}>{t('slow')}</button>
+                <button
+                  type="button"
+                  className={`paper-button guide-auto-btn${guideAutoPlay ? ' primary' : ''}`}
+                  aria-pressed={guideAutoPlay}
+                  aria-keyshortcuts="Space"
+                  onClick={toggleGuideAutoPlay}
+                >
+                  {guideAutoPlay ? <Pause size={13} /> : <Play size={13} />}
+                  <span>{guideAutoPlay ? t('pauseAuto') : t(assemble ? 'autoInstall' : 'autoDisassemble')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="paper-button"
+                  onClick={() => {
+                    setGuideAutoPlay(false);
+                    setGuideReplayToken((n) => n + 1);
+                    soundEngine.playUiPress();
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  <span>{t('replay')}</span>
+                </button>
               </>}
               {mode === 'inspect' && <>
                 <ScaleSlider value={explode} onChange={setExplode} />
