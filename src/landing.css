@@ -1,44 +1,26 @@
 .makea-view-toggle {
-  display: inline-flex;
-  align-items: stretch;
   flex: none;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid #cfc8b6;
-  border-radius: 11px;
-  background: rgba(252, 250, 244, .88);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgba(45, 38, 24, .07);
-}
-[data-view="sketch"] .makea-view-toggle,
-:where(.makea-landing, .paper-studio):has([data-view="sketch"]) .makea-view-toggle {
-  background: #f1eee6;
-  border-color: #ddd7c8;
-}
-.makea-view-toggle button,
-.makea-landing button { font: inherit; cursor: pointer; }
-.makea-view-toggle button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 5px;
-  min-height: 29px;
-  padding: 3px 9px;
-  border: 0;
-  border-radius: 7px;
-  color: #49463e;
-  background: transparent;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.1;
-  transition: background .14s ease, transform .12s ease;
+  padding-inline: 11px;
+  white-space: nowrap;
 }
-.makea-view-toggle button:hover { background: var(--paper-card); }
-.makea-view-toggle button[aria-pressed="true"] { color: white; background: #0058a3; box-shadow: 0 1.5px 0 #003d73; }
-.makea-view-toggle button:active { transform: translateY(1px); }
+.makea-view-toggle[aria-pressed="true"] {
+  border-color: #004480;
+  background: var(--blue, #0058a3);
+  color: #ffffff;
+  box-shadow: 0 1.5px 0 #003a6e;
+}
+.makea-view-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: #0065ba;
+  border-color: #004480;
+}
+.makea-view-toggle[aria-pressed="true"]:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: 0 .5px 0 #003a6e;
+}
+.makea-landing button { font: inherit; cursor: pointer; }
 .makea-landing button:focus-visible,
-.makea-view-toggle button:focus-visible { outline: 3px solid #196aa8; outline-offset: 2px; }
+.makea-view-toggle:focus-visible { outline: 3px solid #196aa8; outline-offset: 2px; }
 .makea-landing {
   --ink: #242720;
   --muted: #625f53;
@@ -72,9 +54,10 @@
 .makea-brand > strong { font-size: 24px; font-weight: 900; line-height: 1; letter-spacing: -.075em; }
 .makea-built { background: #f5c518; gap: 3px; padding: 3px 7px; border-radius: 20px; font-size: 11px; font-weight: 800; }
 .makea-landing-tools { gap: 9px; }
-.makea-landing-tools .lang-trigger, .makea-sound {
+.makea-landing-tools .makea-view-toggle, .makea-landing-tools .lang-trigger, .makea-sound {
   height: 34px; min-height: 0; border-radius: 9px; color: var(--ink);
 }
+.makea-landing-tools .makea-view-toggle[aria-pressed="true"] { color: #ffffff; }
 .makea-sound { width: 34px; justify-content: center; }
 .makea-landing-body {
   display: grid;
@@ -216,7 +199,7 @@
   .makea-brand > strong { font-size: 18px; }
   .makea-built { position: absolute; top: 100%; right: 0; padding: 1px 4px; font-size: 9px; }
   .makea-built svg { width: 9px; height: 9px; }
-  .makea-landing-tools .makea-view-toggle button { flex-direction: column; gap: 2px; min-height: 32px; padding-inline: 5px; font-size: 10px; }
+  .makea-landing-tools .makea-view-toggle { padding-inline: 8px; gap: 4px; font-size: 11px; }
   .makea-landing-tools .lang-trigger { padding-inline: 5px; gap: 3px; }
   .makea-landing-tools .lang-trigger > svg:last-child { display: none; }
   .makea-landing-tools .lang-menu { right: 0; left: auto; }
@@ -232,14 +215,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .makea-part-caption { animation: none; }
-  .makea-view-toggle button, .makea-key { transition: none; }
+  .makea-view-toggle, .makea-key { transition: none; }
 }
 @media (max-width: 365px) {
   .makea-landing-bar { padding-inline: 5px; }
   .makea-landing-tools { gap: 3px; }
   .makea-landing-tools .lang-trigger { font-size: 11px; padding-inline: 5px; }
   .makea-landing-tools .lang-trigger > svg:first-child { display: none; }
-  .makea-landing-tools .makea-view-toggle button { padding-inline: 4px; }
+  .makea-landing-tools .makea-view-toggle { padding-inline: 6px; }
   .makea-brand-mark { width: 19px; }
   .makea-brand > strong { font-size: 17px; }
 }

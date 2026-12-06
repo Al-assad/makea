@@ -73,7 +73,7 @@ small { font-size: 12px; color: var(--quiet); }
 .paper-topbar {
   height: 56px;
   display: grid;
-  grid-template-columns: minmax(210px, 1fr) auto minmax(230px, 1fr);
+  grid-template-columns: minmax(210px, 1fr) auto minmax(180px, 1fr);
   align-items: center;
   gap: 16px;
   padding: 0 12px;
@@ -658,8 +658,8 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   .stage-hud-left:empty { display: none; }
   .stage-hud-right { gap: 4px; }
   .stage-hud-right .g-btn-icon { width: 27px; min-height: 29px; }
-  .stage-hud-right .makea-view-toggle button, .paper-toolbar .makea-view-toggle button { padding-inline: 5px; }
-  .stage-hud-right .makea-view-toggle button svg, .paper-toolbar .makea-view-toggle button svg { display: none; }
+  .stage-hud-right .makea-view-toggle, .paper-toolbar .makea-view-toggle { min-height: 29px; padding-inline: 8px; }
+  .stage-hud-right .makea-view-toggle svg, .paper-toolbar .makea-view-toggle svg { display: none; }
 }
 
 /* Floating controls share the same translucent paper on all three stages. */
@@ -674,8 +674,8 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   backdrop-filter: blur(8px);
 }
 :is(.game-stage-area, .paper-stage, .makea-model-stage)
-button:is(.paper-button, .g-btn, .lang-trigger, .camera-reset, .makea-sound, .makea-reset):not(:where(.primary, .g-btn-blue, .g-btn-yellow, .g-btn-hold, [aria-pressed="false"].g-btn-icon)):hover:not(:disabled) { background: var(--paper-card); }
-.paper-stage :is(.paper-button, .g-btn)[aria-pressed="true"] {
+button:is(.paper-button, .g-btn, .lang-trigger, .camera-reset, .makea-sound, .makea-reset):not(:where(.primary, .g-btn-blue, .g-btn-yellow, .g-btn-hold, [aria-pressed="false"].g-btn-icon, [aria-pressed="true"].makea-view-toggle)):hover:not(:disabled) { background: var(--paper-card); }
+.paper-stage :is(.paper-button, .g-btn)[aria-pressed="true"]:not(.primary) {
   color: #004780;
   border-color: #849aab;
 }
@@ -683,11 +683,21 @@ button:is(.paper-button, .g-btn, .lang-trigger, .camera-reset, .makea-sound, .ma
 
 /* Keep toolbar buttons tactile even when the stage changes rendering mode. */
 .paper-identity > .paper-button,
-:is(.paper-toolbar, .makea-landing-tools, .stage-hud-right) :is(.lang-trigger, .icon, .makea-sound, .g-btn-icon) {
+:is(.paper-toolbar, .makea-landing-tools, .stage-hud-right) :is(.makea-view-toggle:not([aria-pressed="true"]), .lang-trigger, .icon, .makea-sound, .g-btn-icon) {
   border: 1px solid var(--stage-outline);
   background: #faf7f0;
   color: var(--ink);
   box-shadow: 0 1.5px 0 var(--stage-lip);
+}
+:is(.paper-toolbar, .makea-landing-tools, .stage-hud-right) .makea-view-toggle[aria-pressed="true"] {
+  border: 1px solid #004480;
+  background: var(--blue);
+  color: #ffffff;
+  box-shadow: 0 1.5px 0 #003a6e;
+}
+:is(.paper-toolbar, .makea-landing-tools, .stage-hud-right) .makea-view-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: #0065ba;
+  border-color: #004480;
 }
 :is(.paper-toolbar, .makea-landing-tools, .stage-hud-right) :is(.icon, .makea-sound, .g-btn-icon)[aria-pressed="false"] {
   border-color: #d1cab8;
