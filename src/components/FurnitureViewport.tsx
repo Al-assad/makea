@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
   AppMode,
+  BuildCameraCommand,
+  BuildCameraZoomMode,
   BuildInteractionKind,
+  BuildTask,
   BuiltPartObject,
   FurnitureModelDefinition,
   GuideDirection,
@@ -12,6 +15,7 @@ import type {
   ProjectedPoint,
   ProjectedStageOverlay,
   StageCallout,
+  StepSpec,
   Vec3,
   VisualStyle,
 } from '../types/furniture';
@@ -49,6 +53,9 @@ export interface FurnitureViewportProps {
   // Build mode props
   builtPartIds?: string[];
   activeBuildTaskIndex?: number | null;
+  buildCameraZoomMode?: BuildCameraZoomMode;
+  buildCameraCommand?: BuildCameraCommand | null;
+  enableLiveBuildLoupe?: boolean;
   buildRotationOffset?: number;
   buildShowHints?: boolean;
   buildTightenProgress?: number;
@@ -63,6 +70,11 @@ export interface FurnitureViewportProps {
   onCameraMoved?: (moved: boolean) => void;
   wobbleTestToken?: number;
   overlayCallbackRef?: React.MutableRefObject<((overlay: ProjectedStageOverlay) => void) | null>;
+}
+
+function isMacroInteraction(interaction: BuildInteractionKind | undefined) {
+  return interaction === 'cam-lock' || interaction === 'screw'
+    || interaction === 'tap-hammer' || interaction === 'click-latch';
 }
 
 function easeOutCubic(t: number): number {
@@ -201,6 +213,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
 export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
 
@@ -595,6 +608,21 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const stageEuler = new THREE.Euler();
     const worldPosition = new THREE.Vector3();
     const cameraPosition = new THREE.Vector3();
+    const taskBox = new THREE.Box3();
+    const meshBox = new THREE.Box3();
+    const sphere = new THREE.Sphere();
+    const primaryWorldPos = new THREE.Vector3();
+    const viewDir = new THREE.Vector3();
+    const baseRotation = new THREE.Quaternion();
+    const stageMatrix = new THREE.Matrix4();
+    const partMatrix = new THREE.Matrix4();
+    const inversePart = new THREE.Matrix4();
+    const meshMatrix = new THREE.Matrix4();
+    const unitScale = new THREE.Vector3(1, 1, 1);
+    const loupeCamera = new THREE.PerspectiveCamera(28, 1, 0.02, 12);
+    const liveAnchor = new THREE.Vector3();
+    const loupeCanvas = loupeCanvasRef.current;
+    let loupeContext: CanvasRenderingContext2D | null | undefined;
     const overlay: ProjectedStageOverlay = { loupeAnchor: null, callouts: [] };
     const loupePoint: ProjectedPoint = { x: 0, y: 0, visible: false };
     let lastCallouts: StageCallout[] | undefined;
@@ -606,6 +634,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     let lastGuideIndex: number | undefined;
     let lastDirection: GuideDirection | undefined;
     let lastTaskIndex: number | null | undefined;
+    let lastBuildZoom: BuildCameraZoomMode | undefined;
+    let lastCameraCommand: number | undefined;
     let lastReplay: number | undefined;
     let lastCameraReset: number | undefined;
     let lastHighlighted: string[] | undefined;
@@ -679,6 +709,134 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       state.camLerpActive = true;
     }
 
+    function focusBuildCamera(
+      task: BuildTask | undefined, stage: StepSpec | undefined, cameraStep: StepSpec | undefined,
+      zoom: BuildCameraZoomMode, macro: boolean,
+    ) {
+      const base = cameraStep?.cameraPos ?? initCamPos;
+      const aim = cameraStep?.cameraTarget ?? initCamTarget;
+      if (!task || zoom === 'overview') {
+        focusCamera(base, aim);
+        return;
+      }
+
+      furnitureRoot.updateWorldMatrix(true, false);
+      baseRotation.setFromEuler(stageEuler.set(...(stage?.stagePose?.rot ?? zero)));
+      stageMatrix.compose(position.set(...(stage?.stagePose?.pos ?? zero)), baseRotation, unitScale)
+        .premultiply(furnitureRoot.matrixWorld);
+      taskBox.makeEmpty();
+      let hasPrimary = false;
+      for (const id of task.partIds) {
+        const spec = partMap[id];
+        const obj = partsMap.get(id);
+        if (!spec || !obj) continue;
+        const override = stage?.partOverrides?.[id];
+        baseRotation.setFromEuler(stageEuler.set(...(override?.rot ?? spec.assembledRot)));
+        partMatrix.compose(position.set(...(override?.pos ?? spec.assembledPos)), baseRotation, obj.group.scale)
+          .premultiply(stageMatrix);
+        if (id === task.primaryPartId) {
+          primaryWorldPos.setFromMatrixPosition(partMatrix);
+          hasPrimary = true;
+        }
+        obj.group.updateWorldMatrix(true, true);
+        inversePart.copy(obj.group.matrixWorld).invert();
+        for (const mesh of obj.meshes) {
+          const geometry = mesh.geometry;
+          if (!geometry.boundingBox) geometry.computeBoundingBox();
+          if (!geometry.boundingBox) continue;
+          meshMatrix.multiplyMatrices(inversePart, mesh.matrixWorld).premultiply(partMatrix);
+          taskBox.union(meshBox.copy(geometry.boundingBox).applyMatrix4(meshMatrix));
+        }
+      }
+      if (taskBox.isEmpty()) {
+        focusCamera(base, aim);
+        return;
+      }
+
+      taskBox.getBoundingSphere(sphere);
+      viewDir.set(...base).sub(position.set(...aim));
+      const stepDistance = viewDir.length();
+      if (stepDistance > 0) viewDir.divideScalar(stepDistance);
+      else viewDir.set(0, 0, 1);
+      const state = animStateRef.current;
+      let distance: number;
+      if (zoom === 'macro' || macro) {
+        state.camGoalTarget.copy(hasPrimary ? primaryWorldPos : sphere.center).lerp(sphere.center, 0.25);
+        viewDir.y = Math.max(viewDir.y, 0.15);
+        viewDir.normalize();
+        distance = THREE.MathUtils.clamp(sphere.radius * 2.5 + 0.34, 0.48, 1.18);
+      } else {
+        state.camGoalTarget.copy(sphere.center).lerp(position, 0.35);
+        distance = Math.max(0.95, Math.min(stepDistance * 0.92, sphere.radius * 3.1 + 0.45));
+      }
+      state.camGoalPos.copy(state.camGoalTarget).addScaledVector(viewDir, distance);
+      state.camGoalPos.y = Math.max(0.08, state.camGoalPos.y);
+      controls.maxDistance = Math.max(6.5, distance * 1.2);
+      state.camLerpActive = true;
+    }
+
+    function moveBuildCamera(kind: BuildCameraCommand['kind']) {
+      const state = animStateRef.current;
+      if (state.camLerpActive) viewDir.copy(state.camGoalPos).sub(state.camGoalTarget);
+      else {
+        state.camGoalTarget.copy(controls.target);
+        viewDir.copy(camera.position).sub(controls.target);
+      }
+      if (kind === 'orbit-left' || kind === 'orbit-right') {
+        viewDir.applyAxisAngle(worldUp, THREE.MathUtils.degToRad(kind === 'orbit-left' ? 20 : -20));
+      } else {
+        viewDir.multiplyScalar(kind === 'zoom-in' ? 0.82 : 1.22)
+          .clampLength(controls.minDistance, controls.maxDistance);
+      }
+      state.camGoalPos.copy(state.camGoalTarget).add(viewDir);
+      state.camGoalPos.y = Math.max(0.08, state.camGoalPos.y);
+      state.camLerpActive = true;
+      notifyCameraMoved(true);
+    }
+
+    function renderLiveLoupe(primary: THREE.Group | undefined, manual: boolean) {
+      if (!loupeCanvas || !primary?.visible || !canvasWidth || !canvasHeight) {
+        if (loupeCanvas && loupeCanvas.style.display !== 'none') loupeCanvas.style.display = 'none';
+        return false;
+      }
+      if (loupeCanvas.style.display === 'none') loupeCanvas.style.display = '';
+      const cssSize = Math.min(loupeCanvas.clientWidth, loupeCanvas.clientHeight, canvasWidth, canvasHeight);
+      if (cssSize < 1) return false;
+      if (loupeContext === undefined) loupeContext = loupeCanvas.getContext('2d');
+      if (!loupeContext) return false;
+      const pxSize = Math.round(cssSize * renderer.getPixelRatio());
+      if (loupeCanvas.width !== pxSize || loupeCanvas.height !== pxSize) {
+        loupeCanvas.width = pxSize;
+        loupeCanvas.height = pxSize;
+      }
+
+      primary.getWorldPosition(liveAnchor);
+      viewDir.copy(camera.position).sub(controls.target).normalize();
+      viewDir.y = Math.max(0.13, viewDir.y);
+      viewDir.normalize();
+      loupeCamera.position.copy(liveAnchor).addScaledVector(viewDir, 0.25);
+      loupeCamera.position.y = Math.max(0.08, loupeCamera.position.y);
+      loupeCamera.lookAt(liveAnchor);
+
+      const updateShadows = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, cssSize, cssSize);
+      renderer.setViewport(0, 0, cssSize, cssSize);
+      renderer.setClearColor(manual ? 0xffffff : 0xfaf8f3, 1);
+      try {
+        renderer.render(scene, loupeCamera);
+        loupeContext.drawImage(renderer.domElement, 0, renderer.domElement.height - pxSize, pxSize, pxSize, 0, 0, pxSize, pxSize);
+      } finally {
+        renderer.shadowMap.autoUpdate = updateShadows;
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, canvasWidth, canvasHeight);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+      }
+      return true;
+    }
+
     function focusUnpackCamera() {
       const { workArea } = getUnpackLayout();
       const authored = currentModel.prepGuide;
@@ -712,7 +870,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     function projectPoint(point: ProjectedPoint, anchor: Vec3, unpack: boolean) {
       worldPosition.set(...anchor);
       if (!unpack) worldPosition.applyMatrix4(assemblyPivot.matrixWorld);
-      worldPosition.project(camera);
+      projectWorldPoint(point, worldPosition);
+    }
+
+    function projectWorldPoint(point: ProjectedPoint, anchor: THREE.Vector3) {
+      worldPosition.copy(anchor).project(camera);
       point.x = (worldPosition.x + 1) * canvasWidth / 2;
       point.y = (1 - worldPosition.y) * canvasHeight / 2;
       point.visible = worldPosition.z > -1 && worldPosition.z < 1
@@ -728,6 +890,10 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       const guideIndex = getGuideIndex(p);
       const taskIndex = p.activeBuildTaskIndex ?? null;
       const activeTask = mode === 'build' && taskIndex !== null ? currentModel.buildTasks[taskIndex] : undefined;
+      const primaryPart = activeTask ? partMap[activeTask.primaryPartId] : undefined;
+      const macro = isMacroInteraction(activeTask?.interaction ?? (primaryPart?.screwAxis ? 'screw' : undefined));
+      const buildZoom = p.buildCameraZoomMode ?? 'auto';
+      const buildCommand = p.buildCameraCommand;
       const stageIndex = mode === 'guide' ? guideIndex : activeTask?.guideStepIndex;
       const stage = stageIndex !== undefined ? currentModel.steps[stageIndex] : undefined;
       const overrides = stage?.partOverrides;
@@ -751,7 +917,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         else if (!p.guidePaused) guideAnimElapsedRef.current += elapsed * (p.guideSlowMotion ? 0.38 : 1);
       }
 
-      if (stageChanged || cameraReset) {
+      if (stageChanged || cameraReset || (mode === 'build' && buildZoom !== lastBuildZoom)) {
         notifyCameraMoved(false);
         if (mode === 'unpack') {
           focusUnpackCamera();
@@ -759,11 +925,17 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           controls.maxDistance = 6.5;
           const taskStep = activeTask && currentModel.steps[partMap[activeTask.primaryPartId]?.stepIndex];
           const cameraStep = stage ?? taskStep;
-          if (cameraStep) focusCamera(cameraStep.cameraPos, cameraStep.cameraTarget);
+          if (mode === 'build') focusBuildCamera(activeTask, stage, cameraStep, buildZoom, macro);
+          else if (cameraStep) focusCamera(cameraStep.cameraPos, cameraStep.cameraTarget);
           else if (lastMode !== undefined || cameraReset) focusCamera(initCamPos, showcaseMode ? currentModel.meta.heroCameraTarget : initCamTarget);
         }
       }
 
+      if (mode === 'build' && buildCommand && buildCommand.token !== lastCameraCommand) {
+        moveBuildCamera(buildCommand.kind);
+        lastCameraCommand = buildCommand.token;
+      }
+      lastBuildZoom = buildZoom;
       lastMode = mode;
       lastGuideIndex = guideIndex;
       lastDirection = p.guideDirection;
@@ -1171,6 +1343,17 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         });
       }
 
+      const impactAge = st.malletHitStart > 0 ? now - st.malletHitStart : Infinity;
+      const shake = mode === 'build' && impactAge >= 0 && impactAge < 140
+        ? 0.0035 * (1 - impactAge / 140) ** 2 * Math.sin(impactAge * 0.11)
+        : 0;
+      if (shake) {
+        camera.position.x += shake;
+        camera.position.y += shake * 0.42;
+        camera.updateMatrixWorld();
+      }
+      const loupePrimary = p.enableLiveBuildLoupe && macro && activeTask ? partsMap.get(activeTask.primaryPartId)?.group : undefined;
+      const liveLoupe = renderLiveLoupe(loupePrimary, p.visualStyle === 'line-manual');
       renderer.render(scene, camera);
 
       const onOverlay = p.overlayCallbackRef?.current;
@@ -1179,8 +1362,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         const callouts = (unpack ? currentModel.prepGuide?.unpackCallouts : stage?.callouts) ?? noCallouts;
         const anchor = stage?.loupe?.anchorPos;
         if (!unpack && (anchor || callouts.length)) furnitureRoot.updateMatrixWorld(true);
-        overlay.loupeAnchor = anchor ? loupePoint : null;
-        if (anchor) projectPoint(loupePoint, anchor, false);
+        overlay.loupeAnchor = liveLoupe || anchor ? loupePoint : null;
+        if (liveLoupe) projectWorldPoint(loupePoint, liveAnchor);
+        else if (anchor) projectPoint(loupePoint, anchor, false);
         if (callouts !== lastCallouts) {
           overlay.callouts.length = 0;
           for (const callout of callouts) {
@@ -1196,6 +1380,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         }
         onOverlay(overlay);
       }
+      if (shake) {
+        camera.position.x -= shake;
+        camera.position.y -= shake * 0.42;
+        camera.updateMatrixWorld();
+      }
     };
 
     rafId = requestAnimationFrame(animate);
@@ -1210,6 +1399,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      if (loupeCanvas) loupeCanvas.style.display = 'none';
       controls.dispose();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
@@ -1234,6 +1424,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       ref={containerRef}
       className="viewport-canvas"
       aria-label={`${props.model.meta.series} · ${t('stage')}`}
-    />
+    >
+      <canvas ref={loupeCanvasRef} className="live-loupe-canvas" aria-hidden="true" style={{ display: 'none' }} />
+    </div>
   );
 };

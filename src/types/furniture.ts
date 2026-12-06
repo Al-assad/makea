@@ -8,6 +8,13 @@ export type VisualStyle = 'matte-wood' | 'line-manual';
 
 export type ViewMode = 'solid' | 'sketch' | 'xray';
 
+export type BuildCameraZoomMode = 'auto' | 'macro' | 'overview';
+
+export interface BuildCameraCommand {
+  token: number;
+  kind: 'orbit-left' | 'orbit-right' | 'zoom-in' | 'zoom-out';
+}
+
 export type AppMode = 'unpack' | 'inspect' | 'guide' | 'build';
 
 export type GuideDirection = 'assemble' | 'disassemble';

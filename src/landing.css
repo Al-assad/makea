@@ -4,10 +4,17 @@
   flex: none;
   gap: 2px;
   padding: 3px;
-  border: 1px solid #dedacd;
+  border: 1px solid #cfc8b6;
   border-radius: 11px;
-  background: #eeece3;
-  box-shadow: inset 0 1px 2px #44391d0a;
+  background: rgba(252, 250, 244, .88);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(45, 38, 24, .07);
+}
+[data-view="sketch"] .makea-view-toggle,
+:where(.makea-landing, .paper-studio):has([data-view="sketch"]) .makea-view-toggle {
+  background: #f1eee6;
+  border-color: #ddd7c8;
 }
 .makea-view-toggle button,
 .makea-landing button { font: inherit; cursor: pointer; }
@@ -20,15 +27,15 @@
   padding: 3px 9px;
   border: 0;
   border-radius: 7px;
-  color: #4c4b43;
+  color: #49463e;
   background: transparent;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.1;
   transition: background .14s ease, transform .12s ease;
 }
-.makea-view-toggle button:hover { background: #e0ddcf; }
-.makea-view-toggle button[aria-pressed="true"] { color: white; background: #0058a3; box-shadow: 0 1px 0 #003a6e; }
+.makea-view-toggle button:hover { background: #fffdf8; }
+.makea-view-toggle button[aria-pressed="true"] { color: white; background: #0058a3; box-shadow: 0 1.5px 0 #003d73; }
 .makea-view-toggle button:active { transform: translateY(1px); }
 .makea-landing button:focus-visible,
 .makea-view-toggle button:focus-visible { outline: 3px solid #196aa8; outline-offset: 2px; }
@@ -67,7 +74,7 @@
 .makea-built { background: #f5c518; gap: 3px; padding: 3px 7px; border-radius: 20px; font-size: 11px; font-weight: 800; }
 .makea-landing-tools { gap: 9px; }
 .makea-landing-tools .lang-trigger, .makea-sound {
-  height: 34px; min-height: 0; border-radius: 9px; color: var(--ink); background: #fffdf8; border: 1px solid var(--rule);
+  height: 34px; min-height: 0; border-radius: 9px; color: var(--ink);
 }
 .makea-sound { width: 34px; justify-content: center; }
 .makea-landing-body {
@@ -163,23 +170,23 @@
 .makea-model-stage[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
 .makea-model-ticket {
   position: absolute; right: 16px; top: 16px; display: grid; justify-items: end; gap: 2px;
-  padding: 7px 10px; border-right: 3px solid #f5c518; background: #ffffffeb;
+  padding: 7px 10px; border-radius: 9px;
   font-size: 11px; line-height: 1.3; color: var(--muted); pointer-events: none;
 }
 .makea-model-ticket strong { color: var(--ink); font-size: 15px; font-weight: 800; }
 .makea-part-caption {
-  position: absolute; left: 14px; top: 14px; max-width: 54%; background: #fffdf7f5;
-  border: 1px solid #e0dacc; padding: 7px 10px; border-radius: 9px; pointer-events: none;
+  position: absolute; left: 14px; top: 14px; max-width: 54%;
+  padding: 7px 10px; border-radius: 9px; pointer-events: none;
   display: grid; gap: 3px; color: var(--muted); font-size: 11px; line-height: 1.3;
   animation: makea-caption-in .15s ease-out;
 }
 .makea-part-caption strong { color: var(--ink); font-size: 13px; }
 @keyframes makea-caption-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }
 .makea-stage-foot { position: absolute; inset: auto 14px 14px; display: flex; justify-content: space-between; align-items: end; gap: 6px; pointer-events: none; }
-.makea-drag-hint, .makea-reset { display: flex; align-items: center; gap: 6px; border-radius: 7px; background: #fffffff0; color: #56584e; font-size: 11px; line-height: 1.25; }
+.makea-drag-hint, .makea-reset { display: flex; align-items: center; gap: 6px; border-radius: 7px; color: #49463e; font-size: 11px; line-height: 1.25; }
 .makea-drag-hint { padding: 5px 7px; }
 .makea-drag-hint svg { flex: none; }
-.makea-stage-foot .makea-reset { pointer-events: auto; flex: none; padding: 6px 9px; border: 1px solid #d8d5ca; font-size: 12px; font-weight: 700; }
+.makea-stage-foot .makea-reset { pointer-events: auto; flex: none; padding: 6px 9px; font-size: 12px; font-weight: 700; }
 @media (max-width: 750px) and (orientation: portrait) {
   .makea-landing-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(90px,1fr) auto auto; gap: 8px; padding: 10px 14px max(8px,env(safe-area-inset-bottom)); }
   .makea-intro { display: contents; }

@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc,
+  Focus,
   Hammer,
   Hand,
   MousePointerClick,
@@ -27,6 +28,7 @@ import { ManualLoupe } from './ManualLoupe';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
 import { useLocale } from '../i18n';
+import type { UIKey } from '../i18n/ui';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
 import type {
@@ -34,6 +36,8 @@ import type {
   GuideDirection,
   ProjectedStageOverlay,
   ViewMode,
+  BuildCameraCommand,
+  BuildCameraZoomMode,
   BuildInteractionKind,
   BuildTask,
   FurnitureModelDefinition,
@@ -43,6 +47,30 @@ import { soundEngine } from '../utils/sound';
 
 const TIGHTEN_DURATION_MS = 620;
 const CAM_LOCK_DURATION_MS = 520;
+const SLIDE_COMMIT_THRESHOLD = 0.96;
+const PRIMARY_KEYS = ['Space', 'Enter', 'NumpadEnter'];
+const SLIDE_FORWARD_KEYS = ['ArrowRight', 'KeyD'];
+const SLIDE_BACK_KEYS = ['ArrowLeft', 'KeyA'];
+const SLIDE_KEYS = [...SLIDE_FORWARD_KEYS, ...SLIDE_BACK_KEYS];
+const BUILD_ACTION_LABELS: Record<BuildInteractionKind, UIKey> = {
+  screw: 'kbd.holdTighten',
+  'cam-lock': 'kbd.holdCam',
+  'tap-hammer': 'kbd.tap',
+  'slide-track': 'kbd.slide',
+  snap: 'kbd.snap',
+  'click-latch': 'kbd.latch',
+};
+const CAMERA_COMMAND_KEYS: Partial<Record<string, BuildCameraCommand['kind']>> = {
+  KeyQ: 'orbit-left', ArrowLeft: 'orbit-left',
+  KeyE: 'orbit-right', ArrowRight: 'orbit-right',
+  KeyW: 'zoom-in', Equal: 'zoom-in', NumpadAdd: 'zoom-in', NumpadEqual: 'zoom-in',
+  KeyS: 'zoom-out', Minus: 'zoom-out', NumpadSubtract: 'zoom-out',
+};
+const NEXT_VIEW_MODE: Record<ViewMode, ViewMode> = { solid: 'sketch', sketch: 'xray', xray: 'solid' };
+
+function isAnyKeyDown(pressed: ReadonlySet<string>, keys: readonly string[]) {
+  return keys.some((key) => pressed.has(key));
+}
 
 interface AssemblyWorkbenchProps {
   model: FurnitureModelDefinition;
@@ -102,7 +130,7 @@ const SlideTrackControl: React.FC<{
       lastBucketRef.current = bucket;
       soundEngine.playSlideTick(ratio);
     }
-    if (ratio >= 0.94) {
+    if (ratio >= SLIDE_COMMIT_THRESHOLD) {
       committedRef.current = true;
       draggingRef.current = false;
       onChange(1);
@@ -122,14 +150,16 @@ const SlideTrackControl: React.FC<{
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(value * 100)}
+      data-build-action
+      aria-keyshortcuts="ArrowLeft ArrowRight A D Space Enter"
       onKeyDown={(event) => {
-        if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End', 'Enter'].includes(event.key)) return;
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = ['End', 'Enter'].includes(event.key) ? 1 : event.key === 'Home' ? 0 :
-          Math.max(0, Math.min(1, value + (['ArrowRight', 'ArrowUp'].includes(event.key) ? .1 : -.1)));
+        const next = event.key === 'End' ? 1 : event.key === 'Home' ? 0 :
+          Math.max(0, Math.min(1, value + (event.key === 'ArrowUp' ? .1 : -.1)));
         soundEngine.playSlideTick(next);
         onChange(next);
-        if (next >= .94) onCommit();
+        if (next >= SLIDE_COMMIT_THRESHOLD) onCommit();
       }}
       onPointerCancel={() => { draggingRef.current = false; }}
       onPointerDown={(e) => {
@@ -198,24 +228,36 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const leaderRef = useRef<SVGGElement>(null);
   const leaderLine = useRef<SVGPathElement>(null);
   const leaderDot = useRef<SVGCircleElement>(null);
+  const liveLoupeBadgeRef = useRef<HTMLSpanElement>(null);
   const calloutElements = useRef(new Map<string, HTMLButtonElement>());
   const viewportProps = viewModeToViewportProps(viewMode);
   const overlayCallbackRef = useRef<((overlay: ProjectedStageOverlay) => void) | null>(null);
   overlayCallbackRef.current = ({ loupeAnchor, callouts }) => {
     const stage = stageRef.current;
-    const lens = stage?.querySelector<HTMLElement>('.manual-loupe');
     const offsetX = viewportRef.current?.offsetLeft ?? 0;
     const offsetY = viewportRef.current?.offsetTop ?? 0;
-    if (leaderRef.current) {
-      leaderRef.current.style.visibility = loupeAnchor?.visible && lens ? 'visible' : 'hidden';
-      if (loupeAnchor?.visible && lens && stage) {
-        const endX = lens.offsetLeft + lens.offsetWidth / 2;
-        const endY = lens.offsetTop + lens.offsetHeight / 2;
-        const x = loupeAnchor.x + offsetX;
-        const y = loupeAnchor.y + offsetY;
-        leaderLine.current?.setAttribute('d', `M${x} ${y}L${endX} ${endY}`);
-        leaderDot.current?.setAttribute('cx', String(x));
-        leaderDot.current?.setAttribute('cy', String(y));
+    const leader = leaderRef.current;
+    if (stage && leader) {
+      const lens = stage.querySelector<HTMLElement>(mode === 'guide' ? '.manual-loupe' : '.live-loupe-canvas');
+      const lensBounds = lens?.getBoundingClientRect();
+      const badge = liveLoupeBadgeRef.current;
+      if (badge) badge.style.visibility = lensBounds?.width ? 'visible' : 'hidden';
+      leader.style.visibility = loupeAnchor?.visible && lensBounds?.width ? 'visible' : 'hidden';
+      if (lensBounds?.width) {
+        const stageBounds = stage.getBoundingClientRect();
+        const endX = lensBounds.left - stageBounds.left - stage.clientLeft + lensBounds.width / 2;
+        const endY = lensBounds.top - stageBounds.top - stage.clientTop + lensBounds.height / 2;
+        if (badge) {
+          badge.style.left = `${endX}px`;
+          badge.style.top = `${endY + lensBounds.height / 2 + 6}px`;
+        }
+        if (loupeAnchor?.visible) {
+          const x = loupeAnchor.x + offsetX;
+          const y = loupeAnchor.y + offsetY;
+          leaderLine.current?.setAttribute('d', `M${x} ${y}L${endX} ${endY}`);
+          leaderDot.current?.setAttribute('cx', String(x));
+          leaderDot.current?.setAttribute('cy', String(y));
+        }
       }
     }
     for (const [id, element] of calloutElements.current) {
@@ -249,6 +291,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [buildFeedback, setBuildFeedback] = useState(false);
   const [buildSnapToken, setBuildSnapToken] = useState(0);
   const [buildShakeToken, setBuildShakeToken] = useState(0);
+  const [buildCameraZoomMode, setBuildCameraZoomMode] = useState<BuildCameraZoomMode>('auto');
+  const [buildCameraCommand, setBuildCameraCommand] = useState<BuildCameraCommand | null>(null);
+  const cameraCommandToken = useRef(0);
+  const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const heldKeysRef = useRef(new Set<string>());
+  const [actionPulse, setActionPulse] = useState<{ taskId: string; control: 'primary' | 'rotate' } | null>(null);
+  const keyPulseTimer = useRef<number | null>(null);
 
   // Unified live interaction progress (0..1) for screw / cam-lock / tap-hammer / slide-track
   const [interactionProgress, setInteractionProgress] = useState(0);
@@ -260,6 +309,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const holdLastTsRef = useRef<number>(0);
   const holdLastClickBucketRef = useRef<number>(-1);
   const progressRef = useRef<number>(0);
+  const keyboardMotionRef = useRef<'hold' | 'slide' | null>(null);
+  const pendingTapCommit = useRef<number | null>(null);
 
   const [resetCameraToken, setResetCameraToken] = useState(0);
   const [wobbleTestToken, setWobbleTestToken] = useState(0);
@@ -280,17 +331,26 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
   const activeTrayRef = useRef<HTMLButtonElement | null>(null);
 
-  const resetInteractionMotion = useCallback(() => {
+  const stopHoldAction = useCallback(() => {
+    setIsHoldingAction(false);
+    keyboardMotionRef.current = null;
     if (holdRafRef.current !== null) {
       cancelAnimationFrame(holdRafRef.current);
       holdRafRef.current = null;
     }
-    setIsHoldingAction(false);
+  }, []);
+
+  const resetInteractionMotion = useCallback(() => {
+    stopHoldAction();
+    if (pendingTapCommit.current !== null) {
+      window.clearTimeout(pendingTapCommit.current);
+      pendingTapCommit.current = null;
+    }
     progressRef.current = 0;
     setInteractionProgress(0);
     setTapHits(0);
     holdLastClickBucketRef.current = -1;
-  }, []);
+  }, [stopHoldAction]);
 
   // Locale changes replace model text while keeping the same furniture and progress.
   useEffect(() => {
@@ -356,13 +416,21 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     return steps[actualIdx];
   }, [guideDirection, guideStepIndex, model.steps]);
 
-  const stopHoldAction = useCallback(() => {
-    setIsHoldingAction(false);
-    if (holdRafRef.current !== null) {
-      cancelAnimationFrame(holdRafRef.current);
-      holdRafRef.current = null;
-    }
-  }, []);
+  const isLiveBuildLoupeActive = mode === 'build' && !isBuildComplete && (
+    activeInteraction === 'cam-lock' || activeInteraction === 'screw' ||
+    activeInteraction === 'tap-hammer' || activeInteraction === 'click-latch'
+  );
+  const canRotateBuildPart = activeInteraction === 'snap' && !!activeBuildTask?.needsAlignment;
+
+  useEffect(() => {
+    setBuildCameraZoomMode('auto');
+    setBuildCameraCommand(null);
+  }, [builtTaskCount, model.meta.id, mode]);
+
+  useEffect(() => {
+    if (mode === 'build') stageRef.current?.focus({ preventScroll: true });
+    else resetInteractionMotion();
+  }, [mode, resetInteractionMotion]);
 
   const commitCurrentBuildTask = useCallback(
     (alreadyPlayedSound = false) => {
@@ -447,26 +515,25 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     holdRafRef.current = requestAnimationFrame(tick);
   }, [activeBuildTask, activeInteraction, commitCurrentBuildTask]);
 
-  // Animated auto-glide for keyboard / tap shortcut on 'slide-track'
-  const triggerSmoothSlideCommit = useCallback(() => {
-    if (!activeBuildTask || activeInteraction !== 'slide-track' || holdRafRef.current !== null) {
-      return;
-    }
+  const startSlideMotion = useCallback((automatic: boolean) => {
+    if (!activeBuildTask || activeInteraction !== 'slide-track') return;
+    if (automatic && keyboardMotionRef.current === 'slide') stopHoldAction();
+    if (holdRafRef.current !== null) return;
+    keyboardMotionRef.current = automatic ? null : 'slide';
     holdLastTsRef.current = performance.now();
+
     const tick = (now: number) => {
-      const dt = now - holdLastTsRef.current;
+      const keys = heldKeysRef.current;
+      const direction = automatic ? 1 : Number(isAnyKeyDown(keys, SLIDE_FORWARD_KEYS)) - Number(isAnyKeyDown(keys, SLIDE_BACK_KEYS));
+      const elapsed = Math.min(50, now - holdLastTsRef.current);
       holdLastTsRef.current = now;
-      const next = Math.min(1, progressRef.current + dt / 320);
+      const previous = progressRef.current;
+      const next = Math.max(0, Math.min(1, previous + direction * elapsed / (automatic ? 320 : 850)));
       progressRef.current = next;
       setInteractionProgress(next);
+      if (Math.floor(next * 8) !== Math.floor(previous * 8)) soundEngine.playSlideTick(next);
 
-      const bucket = Math.floor(next * 5);
-      if (bucket > holdLastClickBucketRef.current) {
-        holdLastClickBucketRef.current = bucket;
-        soundEngine.playSlideTick(next);
-      }
-
-      if (next >= 1) {
+      if (next >= SLIDE_COMMIT_THRESHOLD) {
         holdRafRef.current = null;
         soundEngine.playWoodSnap();
         commitCurrentBuildTask(true);
@@ -475,12 +542,12 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       holdRafRef.current = requestAnimationFrame(tick);
     };
     holdRafRef.current = requestAnimationFrame(tick);
-  }, [activeBuildTask, activeInteraction, commitCurrentBuildTask]);
+  }, [activeBuildTask, activeInteraction, commitCurrentBuildTask, stopHoldAction]);
 
   // Step-by-step wooden mallet tap for 'tap-hammer'
   const handleMalletTap = useCallback(() => {
-    if (!activeBuildTask || activeInteraction !== 'tap-hammer') return;
-    const nextHits = tapHits + 1;
+    if (!activeBuildTask || activeInteraction !== 'tap-hammer' || pendingTapCommit.current !== null) return;
+    const nextHits = Math.round(progressRef.current * requiredTaps) + 1;
     setMalletHitToken((n) => n + 1);
     soundEngine.playMalletTap(nextHits, requiredTaps);
 
@@ -488,7 +555,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       progressRef.current = 1;
       setInteractionProgress(1);
       setTapHits(nextHits);
-      setTimeout(() => {
+      pendingTapCommit.current = window.setTimeout(() => {
+        pendingTapCommit.current = null;
         commitCurrentBuildTask(true);
       }, 115);
     } else {
@@ -497,11 +565,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       setInteractionProgress(ratio);
       setTapHits(nextHits);
     }
-  }, [activeBuildTask, activeInteraction, tapHits, requiredTaps, commitCurrentBuildTask]);
+  }, [activeBuildTask, activeInteraction, requiredTaps, commitCurrentBuildTask]);
 
   useEffect(() => {
     return () => {
       if (holdRafRef.current !== null) cancelAnimationFrame(holdRafRef.current);
+      if (pendingTapCommit.current !== null) window.clearTimeout(pendingTapCommit.current);
+      if (keyPulseTimer.current !== null) window.clearTimeout(keyPulseTimer.current);
     };
   }, []);
 
@@ -549,7 +619,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return;
     }
     if (activeInteraction === 'slide-track') {
-      triggerSmoothSlideCommit();
+      startSlideMotion(true);
       return;
     }
     if (activeInteraction === 'click-latch') {
@@ -571,7 +641,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     buildRotationOffset,
     commitCurrentBuildTask,
     handleMalletTap,
-    triggerSmoothSlideCommit,
+    startSlideMotion,
   ]);
 
   const handleClickActive3DPart = useCallback(() => {
@@ -579,7 +649,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     if (activeInteraction === 'tap-hammer') {
       handleMalletTap();
     } else if (activeInteraction === 'slide-track') {
-      triggerSmoothSlideCommit();
+      startSlideMotion(true);
     } else if (activeInteraction === 'screw' || activeInteraction === 'cam-lock') {
       commitCurrentBuildTask(false);
     } else if (activeInteraction === 'click-latch') {
@@ -593,7 +663,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     activeBuildTask,
     activeInteraction,
     handleMalletTap,
-    triggerSmoothSlideCommit,
+    startSlideMotion,
     handleRotateBuildPart,
     handlePlaceBuildPart,
     commitCurrentBuildTask,
@@ -602,6 +672,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const handleResetBuild = useCallback(() => {
     resetInteractionMotion();
     setBuiltTaskCount(0);
+    setBuildCameraZoomMode('auto');
+    setBuildCameraCommand(null);
     const first = model.buildTasks[0];
     setBuildRotationOffset(first ? (partMap[first.primaryPartId]?.buildRotationSteps ?? 0) : 0);
     setBuildFeedback(false);
@@ -620,53 +692,120 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     soundEngine.playWobbleCreak();
   }, []);
 
+  const effectiveBuildZoom = buildCameraZoomMode === 'auto'
+    ? (isLiveBuildLoupeActive ? 'macro' : 'overview') : buildCameraZoomMode;
+  const nextBuildZoom = effectiveBuildZoom === 'macro' ? 'overview' : 'macro';
+  const toggleBuildFocus = useCallback(() => {
+    setBuildCameraZoomMode(nextBuildZoom);
+    soundEngine.playUiPress();
+  }, [nextBuildZoom]);
+  const toggleBuildHints = useCallback(() => {
+    setBuildShowHints((show) => !show);
+    soundEngine.playUiPress();
+  }, []);
+
+  const clearKeyboardInput = useCallback(() => {
+    heldKeysRef.current.clear();
+    setPressedKeys(new Set());
+    if (keyboardMotionRef.current) stopHoldAction();
+    if (keyPulseTimer.current !== null) {
+      window.clearTimeout(keyPulseTimer.current);
+      keyPulseTimer.current = null;
+    }
+    setActionPulse(null);
+  }, [stopHoldAction]);
+
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, [role=slider], select, summary, a')) return;
-      if (mode === 'guide') {
-        if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          handleGuideStepChange(guideStepIndex + 1);
-        } else if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          handleGuideStepChange(guideStepIndex - 1);
+    clearKeyboardInput();
+  }, [mode, model.meta.id, clearKeyboardInput]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.isContentEditable || target?.closest('input, textarea, select, [role="textbox"], [role="menu"]')) return;
+      const control = target?.closest('button, [role="slider"], summary, a');
+      if (mode === 'guide' && !control && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        handleGuideStepChange(guideStepIndex + (event.key === 'ArrowRight' ? 1 : -1));
+        return;
+      }
+      if (mode !== 'build') return;
+
+      const code = event.code || (event.key === ' ' ? 'Space' : event.key);
+      const primary = PRIMARY_KEYS.includes(code);
+      const slide = activeInteraction === 'slide-track' && SLIDE_KEYS.includes(code);
+      const rotate = code === 'KeyR' && canRotateBuildPart;
+      const command = slide ? undefined : CAMERA_COMMAND_KEYS[code] ??
+        (event.key === '+' || event.key === '=' ? 'zoom-in' : event.key === '-' ? 'zoom-out' : undefined);
+      const canAct = !isBuildComplete && !!activeBuildTask;
+      if (primary && control && !control.hasAttribute('data-build-action')) return;
+      if (!(command || code === 'KeyF' || code === 'KeyH' || code === 'KeyV' || (canAct && (primary || slide || rotate)))) return;
+      event.preventDefault();
+
+      const keys = heldKeysRef.current;
+      if (!keys.has(code)) {
+        keys.add(code);
+        setPressedKeys(new Set(keys));
+      }
+      if (command) {
+        setBuildCameraCommand({ token: ++cameraCommandToken.current, kind: command });
+        return;
+      }
+      if (event.repeat) return;
+      if (code === 'KeyF') toggleBuildFocus();
+      else if (code === 'KeyH') toggleBuildHints();
+      else if (code === 'KeyV') {
+        onChangeViewMode(NEXT_VIEW_MODE[viewMode]);
+        soundEngine.playUiPress();
+      } else if (slide) {
+        startSlideMotion(false);
+      } else if (activeBuildTask) {
+        if (rotate || primary) {
+          if (keyPulseTimer.current !== null) window.clearTimeout(keyPulseTimer.current);
+          setActionPulse({ taskId: activeBuildTask.id, control: rotate ? 'rotate' : 'primary' });
+          keyPulseTimer.current = window.setTimeout(() => {
+            keyPulseTimer.current = null;
+            setActionPulse(null);
+          }, 110);
         }
-      } else if (mode === 'build' && !isBuildComplete) {
-        if ((e.key === 'r' || e.key === 'R') && !e.repeat) {
-          e.preventDefault();
-          handleRotateBuildPart();
-        } else if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault();
-          if (activeInteraction === 'screw' || activeInteraction === 'cam-lock') {
-            if (!e.repeat) startHoldAction();
-          } else if (!e.repeat) {
-            handlePlaceBuildPart();
+        if (rotate) handleRotateBuildPart();
+        else if (activeInteraction === 'screw' || activeInteraction === 'cam-lock') {
+          if (holdRafRef.current === null) {
+            keyboardMotionRef.current = 'hold';
+            startHoldAction();
           }
-        }
+        } else handlePlaceBuildPart();
       }
     };
 
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === ' ' || e.key === 'Enter') stopHoldAction();
+    const onKeyUp = (event: KeyboardEvent) => {
+      const keys = heldKeysRef.current;
+      if (!keys.delete(event.code || (event.key === ' ' ? 'Space' : event.key))) return;
+      setPressedKeys(new Set(keys));
+      const activeMotionKeys = keyboardMotionRef.current === 'slide' ? SLIDE_KEYS : PRIMARY_KEYS;
+      if (keyboardMotionRef.current && !isAnyKeyDown(keys, activeMotionKeys)) stopHoldAction();
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearKeyboardInput);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeyboardInput);
     };
   }, [
-    mode,
-    guideStepIndex,
-    isBuildComplete,
-    activeInteraction,
-    handleGuideStepChange,
-    handleRotateBuildPart,
-    handlePlaceBuildPart,
-    startHoldAction,
-    stopHoldAction,
+    mode, guideStepIndex, isBuildComplete, activeInteraction, activeBuildTask, canRotateBuildPart, viewMode, onChangeViewMode,
+    handleGuideStepChange, handleRotateBuildPart, handlePlaceBuildPart, startHoldAction, stopHoldAction, startSlideMotion,
+    toggleBuildFocus, toggleBuildHints, clearKeyboardInput,
   ]);
+
+  const keyboardPrimaryPressed = isAnyKeyDown(pressedKeys, PRIMARY_KEYS);
+  const isActionPulsing = (control: 'primary' | 'rotate') =>
+    !!activeBuildTask && actionPulse?.taskId === activeBuildTask.id && actionPulse.control === control;
+  const primaryPressClass = keyboardPrimaryPressed || isActionPulsing('primary') ? ' key-pressed' : '';
+  const rotatePressClass = pressedKeys.has('KeyR') || isActionPulsing('rotate') ? ' key-pressed' : '';
 
   const selectedPart = selectedPartId ? partMap[selectedPartId] : null;
 
@@ -743,6 +882,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         <SlideTrackControl
           value={interactionProgress}
           onChange={(v) => {
+            stopHoldAction();
             progressRef.current = v;
             setInteractionProgress(v);
           }}
@@ -759,7 +899,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return (
         <button
           type="button"
-          className="g-btn g-btn-yellow grow tap-hammer-btn"
+          className={`g-btn g-btn-yellow grow tap-hammer-btn${primaryPressClass}`}
+          data-build-action
+          aria-keyshortcuts="Space Enter"
           onClick={handleMalletTap}
         >
           <Hammer size={15} />
@@ -779,16 +921,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return (
         <button
           type="button"
-          className={`g-btn g-btn-hold grow ${isHoldingAction ? 'holding' : ''}`}
-          onKeyDown={(event) => {
-            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
-              event.preventDefault();
-              startHoldAction();
-            }
-          }}
-          onKeyUp={(event) => {
-            if (event.key === ' ' || event.key === 'Enter') stopHoldAction();
-          }}
+          className={`g-btn g-btn-hold grow${isHoldingAction ? ' holding' : ''}${primaryPressClass}`}
+          data-build-action
+          aria-keyshortcuts="Space Enter"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             startHoldAction();
@@ -818,16 +953,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return (
         <button
           type="button"
-          className={`g-btn g-btn-hold grow ${isHoldingAction ? 'holding' : ''}`}
-          onKeyDown={(event) => {
-            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
-              event.preventDefault();
-              startHoldAction();
-            }
-          }}
-          onKeyUp={(event) => {
-            if (event.key === ' ' || event.key === 'Enter') stopHoldAction();
-          }}
+          className={`g-btn g-btn-hold grow${isHoldingAction ? ' holding' : ''}${primaryPressClass}`}
+          data-build-action
+          aria-keyshortcuts="Space Enter"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             startHoldAction();
@@ -858,7 +986,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return (
         <button
           type="button"
-          className="g-btn g-btn-blue grow"
+          className={`g-btn g-btn-blue grow${primaryPressClass}`}
+          data-build-action
+          aria-keyshortcuts="Space Enter"
           onClick={() => commitCurrentBuildTask(false)}
         >
           <MousePointerClick size={15} />
@@ -873,7 +1003,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         {activeBuildTask.needsAlignment && (
           <button
             type="button"
-            className={`g-btn ${compactMobile ? 'grow' : ''}`}
+            className={`g-btn${compactMobile ? ' grow' : ''}${rotatePressClass}`}
+            aria-keyshortcuts="R"
             onClick={handleRotateBuildPart}
           >
             <RotateCw size={14} />
@@ -883,7 +1014,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         )}
         <button
           type="button"
-          className={`g-btn grow ${isCurrentBuildAligned ? 'g-btn-blue' : 'g-btn-yellow'}`}
+          className={`g-btn grow ${isCurrentBuildAligned ? 'g-btn-blue' : 'g-btn-yellow'}${primaryPressClass}`}
+          data-build-action
+          aria-keyshortcuts="Space Enter"
           onClick={handlePlaceBuildPart}
         >
           <span>{isCurrentBuildAligned ? t('snap') : t('rotateFirst')}</span>
@@ -898,7 +1031,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const buildGuide = activeBuildTask?.guideStepIndex != null
     ? model.steps[activeBuildTask.guideStepIndex] : undefined;
   const stageStep = mode === 'guide' ? guide : mode === 'build' ? buildGuide : undefined;
-  const loupe = stageStep?.loupe;
+  const loupe = mode === 'guide' ? guide?.loupe : undefined;
   const callouts = mode === 'unpack' ? prep?.unpackCallouts ?? [] : stageStep?.callouts ?? [];
   const assemble = guideDirection === 'assemble';
   const guideTitle = assemble ? guide?.title : guide?.disassembleTitle;
@@ -922,6 +1055,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     onFocus: () => highlight(ids), onBlur: () => highlight(),
   });
   const paperModeProps = { mode, highlightedPartIds: rowHighlight, guidePaused, guideSlowMotion, overlayCallbackRef };
+  const actionKeyLabel = activeInteraction === 'slide-track' ? '← / → · A / D' : t('keySpace');
+  const actionLabel = t(BUILD_ACTION_LABELS[activeInteraction]) + (activeInteraction === 'tap-hammer' ? ` ×${requiredTaps}` : '');
+  const keyHint = (keys: string, label: string, pressed: boolean) => (
+    <span className={`build-kbd-chip${pressed ? ' pressed' : ''}`}>
+      <kbd>{keys}</kbd><span>{label}</span>
+    </span>
+  );
   const checkedCount = prep?.checklist.filter((item) => checked[item.id] === 'checked').length ?? 0;
 
   return (
@@ -967,7 +1107,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       </header>
 
       <div className="paper-layout">
-        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} data-view={viewMode} aria-label={t('stage')}>
+        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} data-view={viewMode} tabIndex={-1} aria-label={t('stage')}>
           <div className="paper-viewport" ref={viewportRef} onPointerMove={(event) => {
             if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
           }}>
@@ -976,6 +1116,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
               guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
               buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
+              enableLiveBuildLoupe={isLiveBuildLoupeActive} buildCameraZoomMode={buildCameraZoomMode} buildCameraCommand={buildCameraCommand}
               buildMalletHitToken={malletHitToken} buildSnapFeedbackToken={buildSnapToken} buildErrorShakeToken={buildShakeToken}
               onClickGhostSlot={handlePlaceBuildPart} onClickActivePart={handleClickActive3DPart}
               resetCameraToken={resetCameraToken} onCameraMoved={(moved) => {
@@ -990,13 +1131,14 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             </span>}
           </div>}
 
-          {loupe && <>
+          {(loupe || isLiveBuildLoupeActive) && <>
             <svg className="stage-leader-svg" aria-hidden="true">
               <g ref={leaderRef} style={{ visibility: 'hidden' }} fill="none" stroke="#161614" strokeWidth={1.2}>
                 <path ref={leaderLine} /><circle ref={leaderDot} r={3} fill="white" />
               </g>
             </svg>
-            <ManualLoupe loupe={loupe} visualStyle={viewportProps.visualStyle} />
+            {loupe && <ManualLoupe loupe={loupe} visualStyle={viewportProps.visualStyle} />}
+            {isLiveBuildLoupeActive && <span ref={liveLoupeBadgeRef} className="live-loupe-badge" style={{ visibility: 'hidden' }}>{t('liveLoupe')}</span>}
           </>}
 
           {callouts.map((callout) => <button key={callout.id} className="paper-callout"
@@ -1014,6 +1156,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             {callout.text}{callout.sub && <small>{callout.sub}</small>}
           </button>)}
 
+          {mode === 'build' && !isBuildComplete && <div className="build-kbd-strip">
+            {keyHint(actionKeyLabel, actionLabel, keyboardPrimaryPressed ||
+              (activeInteraction === 'slide-track' && isAnyKeyDown(pressedKeys, SLIDE_KEYS)))}
+            {canRotateBuildPart && keyHint('R', t('kbd.rotate'), pressedKeys.has('KeyR'))}
+            {keyHint('F', t('kbd.focus'), pressedKeys.has('KeyF'))}
+            {keyHint('Q / E', t('kbd.orbit'), isAnyKeyDown(pressedKeys, activeInteraction === 'slide-track'
+              ? ['KeyQ', 'KeyE'] : ['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']))}
+          </div>}
+
           <div className="paper-stage-bottom">
             <div className="paper-micro-controls">
               {mode === 'guide' && <>
@@ -1025,7 +1176,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 <ScaleSlider value={explode} onChange={setExplode} />
                 <button className="paper-button" onClick={() => setExplode(explode ? 0 : 1)}>{explode ? t('collapse') : t('expand')}</button>
               </>}
-              {mode === 'build' && !isBuildComplete && <button className="paper-button" aria-pressed={buildShowHints} onClick={() => setBuildShowHints(!buildShowHints)}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>}
+              {mode === 'build' && <>
+                {!isBuildComplete && <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
+                  onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>}
+                <button type="button" className="paper-button build-focus" aria-keyshortcuts="F" onClick={toggleBuildFocus}>
+                  <Focus size={13} aria-hidden="true" />{t(nextBuildZoom === 'macro' ? 'zoomMacro' : 'zoomOverview')} <kbd className="kbd" aria-hidden="true">F</kbd>
+                </button>
+              </>}
             </div>
             <div className="paper-stage-trailing">
               {cameraMoved && cameraDragged && <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
