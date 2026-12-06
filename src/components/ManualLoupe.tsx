@@ -1,24 +1,18 @@
 import { useId } from 'react';
+import { useLocale } from '../i18n';
 import type { StepLoupe, VisualStyle } from '../types/furniture';
 
-const captions = {
-  'dowel-tap': '木销与板端孔',
-  'cam-bolt': '连接螺杆',
-  'cam-lock': '偏心轮锁紧',
-  'back-nail': '背板钉入',
-  'wall-bracket': '防倾倒角码',
-  'shelf-pin': '层板托钉',
-};
-
 export function ManualLoupe({ loupe, visualStyle }: { loupe: StepLoupe; visualStyle: VisualStyle }) {
+  const { t } = useLocale();
+  const caption = t(`loupe.${loupe.kind}`);
   const marker = useId();
   const wood = visualStyle === 'line-manual' ? '#f0eee8' : '#e1cca9';
   const face = visualStyle === 'line-manual' ? '#faf9f6' : '#eee1cb';
   const steel = '#d6d8d9';
   const arrow = (d: string) => <path d={d} fill="none" markerEnd={`url(#${marker})`} />;
   return (
-    <figure className="manual-loupe" aria-label={loupe.caption || captions[loupe.kind]}>
-      <svg viewBox="0 0 168 168" role="img" aria-label={captions[loupe.kind]} fill="none" stroke="#161614" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+    <figure className="manual-loupe" aria-label={loupe.caption || caption}>
+      <svg viewBox="0 0 168 168" role="img" aria-label={caption} fill="none" stroke="#161614" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
         <defs><marker id={marker} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1l5 2.5L1 6" /></marker></defs>
         {loupe.kind === 'dowel-tap' && <>
           <path d="M18 107l36-19 94 10-36 22z" fill={face}/><path d="M18 107v28l94 13v-28zm94 13l36-22v25l-36 25" fill={wood}/>

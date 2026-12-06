@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { FurnitureViewport } from './FurnitureViewport';
 import { ManualLoupe } from './ManualLoupe';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { useLocale } from '../i18n';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
 import { ScaleSlider } from './ScaleSlider';
 import type {
@@ -74,7 +76,9 @@ const SlideTrackControl: React.FC<{
   onChange: (v: number) => void;
   onCommit: () => void;
   label?: string;
-}> = ({ value, onChange, onCommit, label = '向右推入到位' }) => {
+}> = ({ value, onChange, onCommit, label: customLabel }) => {
+  const { t } = useLocale();
+  const label = customLabel ?? t('slide');
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const lastBucketRef = useRef(0);
@@ -149,7 +153,7 @@ const SlideTrackControl: React.FC<{
     >
       <div className="slide-track-fill" style={{ width: `${Math.round(value * 100)}%` }} />
       <span className="slide-track-hint">
-        {value > 0.12 ? `滑入中 ${Math.round(value * 100)}%` : label}
+        {value > 0.12 ? t('sliding', { percent: Math.round(value * 100) }) : label}
       </span>
       <div
         className="slide-track-puck"
@@ -175,6 +179,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   onSelectModel,
   onBackHome,
 }) => {
+  const { t } = useLocale();
   const partMap = useMemo<Record<string, PartSpec>>(
     () => Object.fromEntries(model.parts.map((p) => [p.id, p])),
     [model],
@@ -241,7 +246,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     return first ? (partMap[first.primaryPartId]?.buildRotationSteps ?? 0) : 0;
   });
   const [buildShowHints, setBuildShowHints] = useState(true);
-  const [buildFeedback, setBuildFeedback] = useState<string | null>(null);
+  const [buildFeedback, setBuildFeedback] = useState(false);
   const [buildSnapToken, setBuildSnapToken] = useState(0);
   const [buildShakeToken, setBuildShakeToken] = useState(0);
 
@@ -287,7 +292,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     holdLastClickBucketRef.current = -1;
   }, []);
 
-  // Reset per-model states cleanly when switching furniture inside workbench
+  // Locale changes replace model text while keeping the same furniture and progress.
   useEffect(() => {
     resetInteractionMotion();
     setExplode(0);
@@ -305,9 +310,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setBuildRotationOffset(
       first ? (model.parts.find((p) => p.id === first.primaryPartId)?.buildRotationSteps ?? 0) : 0,
     );
-    setBuildFeedback(null);
+    setBuildFeedback(false);
     setSwitcherOpen(false);
-  }, [model.meta.id, model.buildTasks, model.parts, resetInteractionMotion]);
+  }, [model.meta.id]);
 
   useEffect(() => {
     const item = activeTrayRef.current;
@@ -372,7 +377,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       }
 
       setBuildSnapToken((n) => n + 1);
-      setBuildFeedback(null);
+      setBuildFeedback(false);
 
       const nextCount = builtTaskCount + 1;
       setBuiltTaskCount(nextCount);
@@ -409,7 +414,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     const isCam = activeInteraction === 'cam-lock';
 
     setIsHoldingAction(true);
-    setBuildFeedback(null);
+    setBuildFeedback(false);
     holdLastTsRef.current = performance.now();
 
     const tick = (now: number) => {
@@ -507,7 +512,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       setGuidePaused(false);
       setRowHighlight([]);
       setSelectedPartId(null);
-      setBuildFeedback(null);
+      setBuildFeedback(false);
       if (nextMode === 'inspect') {
         setResetCameraToken((n) => n + 1);
       }
@@ -530,7 +535,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const handleRotateBuildPart = useCallback(() => {
     if (!activeBuildTask || !activeBuildTask.needsAlignment) return;
     setBuildRotationOffset((prev) => (prev + 1) % 4);
-    setBuildFeedback(null);
+    setBuildFeedback(false);
     soundEngine.playRotateTick();
   }, [activeBuildTask]);
 
@@ -552,7 +557,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
     if (activeBuildTask.needsAlignment && buildRotationOffset % 4 !== 0) {
       setBuildShakeToken((n) => n + 1);
-      setBuildFeedback('方向还没对准，点零件或按「旋转」转到虚影变蓝。');
+      setBuildFeedback(true);
       soundEngine.playMisalignedBump();
       return;
     }
@@ -597,7 +602,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setBuiltTaskCount(0);
     const first = model.buildTasks[0];
     setBuildRotationOffset(first ? (partMap[first.primaryPartId]?.buildRotationSteps ?? 0) : 0);
-    setBuildFeedback(null);
+    setBuildFeedback(false);
     soundEngine.playUiPress();
   }, [model.buildTasks, partMap, resetInteractionMotion]);
 
@@ -664,14 +669,14 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         return (
           <span className="status-tag hold">
             <Hand size={13} />
-            <span>按住拧紧螺丝</span>
+            <span>{t('tighten')}</span>
           </span>
         );
       case 'cam-lock':
         return (
           <span className="status-tag hold">
             <Disc size={13} />
-            <span>按住顺时针拧半圈 180°</span>
+            <span>{t('cam')}</span>
           </span>
         );
       case 'tap-hammer':
@@ -679,7 +684,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           <span className="status-tag rotate">
             <Hammer size={13} />
             <span>
-              连敲 {requiredTaps} 下打入（{tapHits}/{requiredTaps}）
+              {t('tapStatus', { current: tapHits, total: requiredTaps })}
             </span>
           </span>
         );
@@ -687,14 +692,14 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         return (
           <span className="status-tag hold">
             <ArrowRight size={13} />
-            <span>拖动滑块沿轨推入到底</span>
+            <span>{t('slide')}</span>
           </span>
         );
       case 'click-latch':
         return (
           <span className="status-tag ready">
             <MousePointerClick size={13} />
-            <span>轻按咔嗒扣合到位</span>
+            <span>{t('latch')}</span>
           </span>
         );
       default:
@@ -703,19 +708,19 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             {isCurrentBuildAligned ? (
               <>
                 <Check size={13} />
-                <span>方向已对准</span>
+                <span>{t('aligned')}</span>
               </>
             ) : (
               <>
                 <RotateCw size={13} />
-                <span>轻点零件旋转对齐</span>
+                <span>{t('align')}</span>
               </>
             )}
           </span>
         ) : (
           <span className="status-tag ready">
             <Check size={13} />
-            <span>可直接放入</span>
+            <span>{t('ready')}</span>
           </span>
         );
     }
@@ -736,7 +741,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             soundEngine.playWoodSnap();
             commitCurrentBuildTask(true);
           }}
-          label={compactMobile ? '向右滑动推入' : '向右拖动推入到底'}
+          label={t('slide')}
         />
       );
     }
@@ -749,13 +754,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           onClick={handleMalletTap}
         >
           <Hammer size={15} />
-          <span>敲入到位</span>
+          <span>{t('tap')}</span>
           <span className="tap-pips" aria-hidden="true">
             {Array.from({ length: requiredTaps }).map((_, i) => (
               <span key={i} className={`tap-pip ${i < tapHits ? 'hit' : ''}`} />
             ))}
           </span>
-          {!compactMobile && <span className="kbd">Space</span>}
+          {!compactMobile && <span className="kbd">{t('keySpace')}</span>}
         </button>
       );
     }
@@ -793,8 +798,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               size={15}
               style={{ transform: `rotate(${deg}deg)`, transition: 'transform 60ms linear' }}
             />
-            <span>{isHoldingAction ? `拧转偏心轮 ${deg}°` : '按住拧偏心轮 180°'}</span>
-            {!compactMobile && <span className="kbd">Space</span>}
+            <span>{isHoldingAction ? t('camProgress', { degrees: deg }) : t('cam')}</span>
+            {!compactMobile && <span className="kbd">{t('keySpace')}</span>}
           </span>
         </button>
       );
@@ -831,10 +836,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             <Wrench size={14} />
             <span>
               {isHoldingAction
-                ? `拧紧中 ${Math.round(interactionProgress * 100)}%`
-                : '按住拧紧'}
+                ? t('tightening', { percent: Math.round(interactionProgress * 100) })
+                : t('tighten')}
             </span>
-            {!compactMobile && <span className="kbd">Space</span>}
+            {!compactMobile && <span className="kbd">{t('keySpace')}</span>}
           </span>
         </button>
       );
@@ -848,8 +853,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           onClick={() => commitCurrentBuildTask(false)}
         >
           <MousePointerClick size={15} />
-          <span>咔嗒扣合</span>
-          {!compactMobile && <span className="kbd">Space</span>}
+          <span>{t('latch')}</span>
+          {!compactMobile && <span className="kbd">{t('keySpace')}</span>}
         </button>
       );
     }
@@ -863,7 +868,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             onClick={handleRotateBuildPart}
           >
             <RotateCw size={14} />
-            <span>{compactMobile ? '旋转 90°' : '旋转'}</span>
+            <span>{compactMobile ? t('rotateQuarter') : t('rotate')}</span>
             {!compactMobile && <span className="kbd">R</span>}
           </button>
         )}
@@ -872,8 +877,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           className={`g-btn grow ${isCurrentBuildAligned ? 'g-btn-blue' : 'g-btn-yellow'}`}
           onClick={handlePlaceBuildPart}
         >
-          <span>{isCurrentBuildAligned ? '卡入到位' : '先转正再卡入'}</span>
-          {!compactMobile && <span className="kbd">Space</span>}
+          <span>{isCurrentBuildAligned ? t('snap') : t('rotateFirst')}</span>
+          {!compactMobile && <span className="kbd">{t('keySpace')}</span>}
         </button>
       </>
     );
@@ -899,8 +904,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   };
   const nextStep = model.steps[assemble ? guideStepIndex + 1 : model.steps.length - guideStepIndex - 2];
   const modeTabs: { id: AppMode; label: string }[] = prep
-    ? [{ id: 'unpack', label: '开箱' }, { id: 'guide', label: '分步装拆' }, { id: 'build', label: '亲手拼装' }, { id: 'inspect', label: '探索' }]
-    : [{ id: 'inspect', label: '探索' }, { id: 'guide', label: '分步装拆' }, { id: 'build', label: '亲手拼装' }];
+    ? [{ id: 'unpack', label: t('mode.unpack') }, { id: 'guide', label: t('mode.guide') }, { id: 'build', label: t('mode.build') }, { id: 'inspect', label: t('mode.inspect') }]
+    : [{ id: 'inspect', label: t('mode.inspect') }, { id: 'guide', label: t('mode.guide') }, { id: 'build', label: t('mode.build') }];
   const highlight = (ids?: string[]) => setRowHighlight(ids ?? []);
   const highlightProps = (ids?: string[]) => ({
     'data-highlighted': ids?.some((id) => rowHighlight.includes(id) || id === hoveredPartId),
@@ -914,7 +919,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     <div className="studio-shell paper-studio">
       <header className="paper-topbar">
         <div className="paper-identity">
-          <button type="button" className="paper-button" aria-label="货架" onClick={onBackHome}><ArrowLeft size={15} /><span>货架</span></button>
+          <button type="button" className="paper-button" aria-label={t('shelf')} onClick={onBackHome}><ArrowLeft size={15} /><span>{t('shelf')}</span></button>
           <div className="paper-switcher">
             <button className="paper-model" aria-expanded={switcherOpen} onClick={() => setSwitcherOpen(!switcherOpen)}
               onKeyDown={(event) => { if (event.key === 'Escape') setSwitcherOpen(false); }}>
@@ -938,27 +943,28 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           </div>
         </div>
 
-        <nav className="paper-modes" aria-label="工作台阶段">
+        <nav className="paper-modes" aria-label={t('modes')}>
           {modeTabs.map((tab) => <button key={tab.id} aria-current={mode === tab.id ? 'step' : undefined}
             onClick={() => switchMode(tab.id)}>{tab.label}
             {tab.id === 'guide' && mode === 'guide' && <small>{guideStepIndex + 1}/{model.steps.length}</small>}
           </button>)}
         </nav>
 
-        <div className="paper-toolbar" role="toolbar" aria-label="视图与声音">
-          <div className="paper-segment" aria-label="画风">
-            <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>图纸</button>
-            <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>实木</button>
+        <div className="paper-toolbar" role="toolbar" aria-label={t('toolbar')}>
+          <LanguageSwitcher />
+          <div className="paper-segment" aria-label={t('style')}>
+            <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>{t('manual')}</button>
+            <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>{t('wood')}</button>
           </div>
-          <button className="paper-button icon" title="透视" aria-label="透视" aria-pressed={xray} onClick={() => setXray(!xray)}><Scan size={15} /></button>
-          {(mode === 'inspect' || (mode === 'build' && isBuildComplete)) && <button className="paper-button icon" title="摇一摇试稳" aria-label="摇一摇试稳" onClick={handleWobbleTest}><Sparkles size={15} /></button>}
-          <button className="paper-button icon" title="视角回正" aria-label="视角回正" onClick={() => setResetCameraToken((n) => n + 1)}><RotateCcw size={15} /></button>
-          <button className="paper-button icon" title="音效" aria-label="音效" aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
+          <button className="paper-button icon view-xray" title={t('xray')} aria-label={t('xray')} aria-pressed={xray} onClick={() => setXray(!xray)}><Scan size={15} /></button>
+          {(mode === 'inspect' || (mode === 'build' && isBuildComplete)) && <button className="paper-button icon" title={t('wobble')} aria-label={t('wobble')} onClick={handleWobbleTest}><Sparkles size={15} /></button>}
+          <button className="paper-button icon" title={t('resetView')} aria-label={t('resetView')} onClick={() => setResetCameraToken((n) => n + 1)}><RotateCcw size={15} /></button>
+          <button className="paper-button icon" title={t('sound')} aria-label={t('sound')} aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
         </div>
       </header>
 
       <div className="paper-layout">
-        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} aria-label="家具三维舞台">
+        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} aria-label={t('stage')}>
           <div className="paper-viewport" ref={viewportRef}>
             <FurnitureViewport model={model} variant="workbench" visualStyle={visualStyle} {...paperModeProps}
               xray={xray} explode={explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
@@ -1003,42 +1009,42 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           <div className="paper-stage-bottom">
             <div className="paper-micro-controls">
               {mode === 'guide' && <>
-                <button className="paper-button" onClick={() => { setGuidePaused(false); setGuideReplayToken((n) => n + 1); }}><RotateCcw size={13} />重播</button>
-                <button className="paper-button" aria-pressed={guidePaused} onClick={() => setGuidePaused(!guidePaused)}>{guidePaused ? <Play size={13} /> : <Pause size={13} />}{guidePaused ? '继续' : '暂停'}</button>
-                <button className="paper-button" aria-pressed={guideSlowMotion} onClick={() => setGuideSlowMotion(!guideSlowMotion)}>慢放</button>
+                <button className="paper-button" onClick={() => { setGuidePaused(false); setGuideReplayToken((n) => n + 1); }}><RotateCcw size={13} />{t('replay')}</button>
+                <button className="paper-button" aria-pressed={guidePaused} onClick={() => setGuidePaused(!guidePaused)}>{guidePaused ? <Play size={13} /> : <Pause size={13} />}{guidePaused ? t('resume') : t('pause')}</button>
+                <button className="paper-button" aria-pressed={guideSlowMotion} onClick={() => setGuideSlowMotion(!guideSlowMotion)}>{t('slow')}</button>
               </>}
               {mode === 'inspect' && <>
-                <ScaleSlider label="拆散" value={explode} onChange={setExplode} />
-                <button className="paper-button" onClick={() => setExplode(explode ? 0 : 1)}>{explode ? '合拢' : '展开'}</button>
+                <ScaleSlider value={explode} onChange={setExplode} />
+                <button className="paper-button" onClick={() => setExplode(explode ? 0 : 1)}>{explode ? t('collapse') : t('expand')}</button>
               </>}
-              {mode === 'build' && !isBuildComplete && <button className="paper-button" aria-pressed={buildShowHints} onClick={() => setBuildShowHints(!buildShowHints)}>{buildShowHints ? '隐去虚影' : '显示虚影'}</button>}
+              {mode === 'build' && !isBuildComplete && <button className="paper-button" aria-pressed={buildShowHints} onClick={() => setBuildShowHints(!buildShowHints)}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>}
             </div>
-            <span className="paper-stage-hint">{mode === 'unpack' ? '平铺对照盒内板件' : '拖动旋转视角'}</span>
+            <span className="paper-stage-hint">{mode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
           </div>
         </section>
 
-        <aside className="paper-dock" aria-label="装配手册">
-          {(mode === 'guide' || mode === 'build') && <div className="paper-progress" role="progressbar" aria-label="装配进度" aria-valuemax={100}
+        <aside className="paper-dock" aria-label={t('assemblyManual')}>
+          {(mode === 'guide' || mode === 'build') && <div className="paper-progress" role="progressbar" aria-label={t('progress')} aria-valuemax={100}
             aria-valuenow={Math.round(mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100)}>
             <span style={{ width: `${mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100}%` }} />
           </div>}
           <div className="paper-dock-body" key={mode}>
             {mode === 'unpack' && prep && <>
               <div className="paper-segment paper-prep-tabs">
-                <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>工具准备</button>
-                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>核对零件 <small>{prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0)} 板 · {prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0)} 五金</small></button>
+                <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
+                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>{t('parts')} <small>{t('partCounts', { panels: prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0), hardware: prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0) })}</small></button>
               </div>
               {prepTab === 'tools' ? <>
-                <h1>准备工作</h1>
-                <dl className="paper-specs"><div><dt>工作空间</dt><dd>{prep.floorSpace}</dd></div><div><dt>建议人数</dt><dd>{prep.people}</dd></div></dl>
+                <h1>{t('preparation')}</h1>
+                <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
                 <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
-                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small>{tool.required ? '必备' : '可选'}</small><ChevronRight size={14} /></summary>
-                  <p><strong>没有怎么办？</strong> {tool.workaround}</p>
+                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
+                  <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
                 </details>)}</div>
               </> : <>
-                <div className="paper-meta"><span>已核对 {checkedCount}/{prep.checklist.length} 类</span><span>点击标记核对或缺失</span></div>
+                <div className="paper-meta"><span>{t('checked', { current: checkedCount, total: prep.checklist.length })}</span><span>{t('inventoryHint')}</span></div>
                 {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
-                  <h2>{hardware ? '五金' : '板材'}</h2>
+                  <h2>{hardware ? t('hardware') : t('panels')}</h2>
                   <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
                     <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
                       <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
@@ -1051,7 +1057,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                       </button>
                       <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
                         onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
-                        {checked[item.id] === 'missing' ? '已标缺失' : '标缺失'}
+                        {checked[item.id] === 'missing' ? t('markedMissing') : t('missing')}
                       </button>
                     </div>
                   ))}</div>
@@ -1062,17 +1068,17 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
             {mode === 'guide' && guide && <>
               <div className="paper-meta">
-                <span>第 {guideStepIndex + 1} / {model.steps.length} 步 {guide.estimatedMinutesLeft != null && assemble && <small>· 约剩 {guide.estimatedMinutesLeft} 分钟</small>}</span>
+                <span>{t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })} {guide.estimatedMinutesLeft != null && assemble && <small>· {t('remaining', { count: guide.estimatedMinutesLeft })}</small>}</span>
                 <div className="paper-segment">
-                  <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>组装</button>
-                  <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>拆解</button>
+                  <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>{t('assemble')}</button>
+                  <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>{t('disassemble')}</button>
                 </div>
               </div>
               <h1>{guideTitle}</h1>
               {distinct(guideDescription, guideTitle) && <p className="paper-description">{guideDescription}</p>}
               {distinct(guideTip, guideTitle, guideDescription) && <p className="paper-caution"><CautionIcon size={16} /><span>{guideTip}</span></p>}
               <section className="paper-block">
-                <h2>本步所需</h2>
+                <h2>{t('need')}</h2>
                 <div className="paper-rules">
                   {guide.needItems?.length ? guide.needItems.map((need, i) => (
                     <button className="paper-part-row" key={i} {...highlightProps(need.highlightPartIds)} data-manual-parts={need.highlightPartIds?.join(' ')}
@@ -1100,26 +1106,26 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 </div>
               </section>
               {nextStep && <button className="paper-upnext" onClick={() => handleGuideStepChange(guideStepIndex + 1)}>
-                <span><small>下一步 · {guideStepIndex + 2}</small><strong>{assemble ? nextStep.title : nextStep.disassembleTitle}</strong></span><ArrowRight size={16} />
+                <span><small>{t('upNext')} · {guideStepIndex + 2}</small><strong>{assemble ? nextStep.title : nextStep.disassembleTitle}</strong></span><ArrowRight size={16} />
               </button>}
-              <nav className="paper-steps" aria-label="跳到步骤">
+              <nav className="paper-steps" aria-label={t('jumpStep')}>
                 {model.steps.map((step, i) => <button key={step.index} aria-current={i === guideStepIndex ? 'step' : undefined}
-                  aria-label={`第 ${i + 1} 步`} onClick={() => handleGuideStepChange(i)}>{i + 1}</button>)}
+                  aria-label={t('step', { step: i + 1 })} onClick={() => handleGuideStepChange(i)}>{i + 1}</button>)}
               </nav>
             </>}
 
             {mode === 'build' && <>
-              <div className="paper-meta"><span>{isBuildComplete ? '拼装完成' : `步骤 ${builtTaskCount + 1} / ${model.buildTasks.length}`}</span>
-                <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />重来</button></div>
+              <div className="paper-meta"><span>{isBuildComplete ? t('finished') : t('stepOf', { step: builtTaskCount + 1, total: model.buildTasks.length })}</span>
+                <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />{t('restart')}</button></div>
               {isBuildComplete ? <>
                 <span className="paper-check large"><Check size={24} /></span>
-                <h1>{model.meta.series} 已拼装完成</h1><p className="paper-description">完工记录已收入货架。可以摇一摇，检查最后的连接。</p>
+                <h1>{t('congratulations', { series: model.meta.series })}</h1><p className="paper-description">{t('savedCompletion')}</p>
               </> : <>
                 <h1>{activeBuildTask?.label}</h1>{renderStatusBadge()}
                 {distinct(activeBuildTask?.sublabel, activeBuildTask?.label) && <p className="paper-description">{activeBuildTask?.sublabel}</p>}
-                {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{buildFeedback}</span></p>}
+                {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{t('misaligned')}</span></p>}
               </>}
-              <section className="paper-block"><h2>装配清单</h2><div className="paper-rules">
+              <section className="paper-block"><h2>{t('checklist')}</h2><div className="paper-rules">
                 {model.buildTasks.map((task, index) => <button key={task.id} type="button" className="paper-part-row"
                   ref={index === activeBuildTaskIndex ? activeTrayRef : undefined}
                   aria-current={index === activeBuildTaskIndex ? 'step' : undefined} {...highlightProps(task.partIds)}
@@ -1132,20 +1138,20 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             </>}
 
             {mode === 'inspect' && (selectedPart ? <>
-              <div className="paper-meta"><span>零件详情</span><button className="paper-button icon" aria-label="关闭零件详情" onClick={() => setSelectedPartId(null)}><X size={16} /></button></div>
+              <div className="paper-meta"><span>{t('partDetails')}</span><button className="paper-button icon" aria-label={t('closeDetails')} onClick={() => setSelectedPartId(null)}><X size={16} /></button></div>
               <PartIcon kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)} size={58} />
               <h1>{selectedPart.name}</h1><p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
-              <dl className="paper-specs"><div><dt>尺寸</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>材质</dt><dd>{selectedPart.material}</dd></div></dl>
+              <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{selectedPart.material}</dd></div></dl>
               <div className="paper-two-notes">
-                {selectedPart.tip && <section><h2>拼装要点</h2><p>{selectedPart.tip}</p></section>}
-                {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>拆解要点</h2><p>{selectedPart.disassembleTip}</p></section>}
+                {selectedPart.tip && <section><h2>{t('assemblyNotes')}</h2><p>{selectedPart.tip}</p></section>}
+                {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>{t('disassemblyNotes')}</h2><p>{selectedPart.disassembleTip}</p></section>}
               </div>
             </> : <>
               <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
               <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
-              <dl className="paper-specs"><div><dt>尺寸</dt><dd>{model.meta.dimensions}</dd></div><div><dt>材质</dt><dd>{model.meta.materialSummary}</dd></div>
-                <div><dt>零件</dt><dd>{model.parts.filter((part) => part.category !== 'hardware').length} 板件及主体 · {model.meta.hardwareCount} 五金</dd></div></dl>
-              <section className="paper-block"><h2>零件索引</h2><div className="paper-rules">{model.parts.map((part) => (
+              <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
+                <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
+              <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
                 <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
                   onClick={() => setSelectedPartId(part.id)}>
                   <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
@@ -1158,23 +1164,23 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
           <footer className="paper-dock-footer">
             {mode === 'unpack' && (prepTab === 'tools' ?
-              <button className="paper-button primary" onClick={() => setPrepTab('parts')}>工具已备齐，核对零件 <ArrowRight size={16} /></button> :
-              <><button className="paper-button" onClick={() => switchMode('build')}>直接亲手拼装</button>
-                <button className="paper-button primary" onClick={() => switchMode('guide')}>清点完毕，开始分步装拆 <ArrowRight size={16} /></button></>)}
+              <button className="paper-button primary" onClick={() => setPrepTab('parts')}>{t('toolsReady')} <ArrowRight size={16} /></button> :
+              <><button className="paper-button" onClick={() => switchMode('build')}>{t('buildDirect')}</button>
+                <button className="paper-button primary" onClick={() => switchMode('guide')}>{t('inventoryReady')} <ArrowRight size={16} /></button></>)}
             {mode === 'guide' && <>
-              <button className="paper-button" disabled={guideStepIndex === 0} onClick={() => handleGuideStepChange(guideStepIndex - 1)}><ArrowLeft size={15} />上一步</button>
+              <button className="paper-button" disabled={guideStepIndex === 0} onClick={() => handleGuideStepChange(guideStepIndex - 1)}><ArrowLeft size={15} />{t('previous')}</button>
               <button className="paper-button primary" onClick={() => nextStep ? handleGuideStepChange(guideStepIndex + 1) : switchMode('build')}>
-                <span className="paper-check"><Check size={12} /></span>{nextStep ? '完成，下一步' : '去亲手拼装'}<ArrowRight size={16} />
+                <span className="paper-check"><Check size={12} /></span>{nextStep ? t('next') : t('startBuild')}<ArrowRight size={16} />
               </button>
             </>}
             {mode === 'build' && (isBuildComplete ? <>
-              <button className="paper-button" onClick={handleWobbleTest}>摇一摇试稳</button>
-              <button className="paper-button primary" onClick={onBackHome}>回货架再选一件 <ArrowRight size={15} /></button>
+              <button className="paper-button" onClick={handleWobbleTest}>{t('wobble')}</button>
+              <button className="paper-button primary" onClick={onBackHome}>{t('backShelf')} <ArrowRight size={15} /></button>
             </> : renderPrimaryInteractionControl())}
             {mode === 'inspect' && <>
-              {prep && <button className="paper-button" onClick={() => switchMode('unpack')}>开箱</button>}
-              <button className="paper-button" onClick={() => switchMode('guide')}>分步装拆</button>
-              <button className="paper-button primary" onClick={() => switchMode('build')}>亲手拼装 <ArrowRight size={15} /></button>
+              {prep && <button className="paper-button" onClick={() => switchMode('unpack')}>{t('mode.unpack')}</button>}
+              <button className="paper-button" onClick={() => switchMode('guide')}>{t('mode.guide')}</button>
+              <button className="paper-button primary" onClick={() => switchMode('build')}>{t('mode.build')} <ArrowRight size={15} /></button>
             </>}
           </footer>
         </aside>

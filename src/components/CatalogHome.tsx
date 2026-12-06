@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { FurnitureViewport } from './FurnitureViewport';
 import { PartIcon, getIconForFurniture } from './PartIcons';
+import { useLocale } from '../i18n';
+import { localizeCatalogItem, localizeCategory } from '../i18n/catalogLocale';
+import { localizeModel } from '../i18n/localizeModel';
+import type { LocalizedCatalogItem } from '../i18n/types';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { ScaleSlider } from './ScaleSlider';
 import { getFurnitureModelById, resolveFurnitureModel } from '../models';
 import {
@@ -45,25 +50,18 @@ interface CatalogHomeProps {
 
 type FilterKey = 'all' | FurnitureCategory;
 
-const FILTER_TABS: { key: FilterKey; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'stool', label: '凳子' },
-  { key: 'table', label: '桌几' },
-  { key: 'storage', label: '储物' },
-  { key: 'shelf', label: '书架' },
-  { key: 'desk', label: '办公' },
-  { key: 'chair', label: '椅子' },
-];
+const FILTER_TABS: FilterKey[] = ['all', 'stool', 'table', 'storage', 'shelf', 'desk', 'chair'];
 
 const PAGE_SIZE = 36;
 
 /** Lazy 3D low-poly miniature thumbnail tile rendered directly from the real Three.js model */
 const CrateTile: React.FC<{
-  item: IkeaCatalogItem;
+  item: LocalizedCatalogItem;
   isSelected: boolean;
   isDone: boolean;
   onSelect: () => void;
 }> = React.memo(({ item, isSelected, isDone, onSelect }) => {
+  const { t } = useLocale();
   const targetId = item.playableModelId ?? item.id;
   const tileRef = useRef<HTMLButtonElement | null>(null);
   const [thumbUrl, setThumbUrl] = useState<string | undefined>(() =>
@@ -118,7 +116,7 @@ const CrateTile: React.FC<{
     >
       <div className="crate-thumb">
         {isDone && (
-          <span className="crate-done-stamp" title="已亲手拼装">
+          <span className="crate-done-stamp" title={t('completed')}>
             <Check size={11} strokeWidth={3} />
           </span>
         )}
@@ -145,7 +143,7 @@ const CrateTile: React.FC<{
 
       <div className="crate-meta">
         <span className="crate-series">{item.series}</span>
-        <span className="crate-cn">{item.cnName}</span>
+        <span className="crate-cn">{item.localizedName}</span>
       </div>
     </button>
   );
@@ -161,6 +159,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   onToggleSound,
   onEnterWorkbench,
 }) => {
+  const { t, locale } = useLocale();
   const [featuredId, setFeaturedId] = useState<string>(
     flagshipModels[0]?.meta.id ?? 'bekvam',
   );
@@ -177,17 +176,19 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   const shelfGridRef = useRef<HTMLDivElement | null>(null);
   const completedSet = useMemo(() => new Set(completedIds), [completedIds]);
 
-  const featuredModel = useMemo(
+  const rawFeaturedModel = useMemo(
     () => getFurnitureModelById(featuredId, catalog) ?? flagshipModels[0],
     [featuredId, catalog, flagshipModels],
   );
 
-  const isFeaturedCompleted = completedSet.has(featuredModel.meta.id);
+  const featuredModel = useMemo(() => localizeModel(rawFeaturedModel, locale), [rawFeaturedModel, locale]);
+  const localizedCatalog = useMemo(() => catalog.map((item) => localizeCatalogItem(item, locale)), [catalog, locale]);
 
+  const isFeaturedCompleted = completedSet.has(featuredModel.meta.id);
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return catalog.filter((item) => {
+    return localizedCatalog.filter((item) => {
       if (activeFilter !== 'all' && item.category !== activeFilter) {
         return false;
       }
@@ -195,11 +196,13 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
       return (
         item.series.toLowerCase().includes(q) ||
         item.cnName.toLowerCase().includes(q) ||
+        item.localizedName.toLowerCase().includes(q) ||
+        item.localizedCategory.toLowerCase().includes(q) ||
         item.articleNumber.toLowerCase().includes(q) ||
         item.categoryLabel.toLowerCase().includes(q)
       );
     });
-  }, [catalog, activeFilter, searchQuery]);
+  }, [localizedCatalog, activeFilter, searchQuery]);
 
   const visibleCatalog = useMemo(
     () => filteredCatalog.slice(0, visibleLimit),
@@ -240,7 +243,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   return (
     <div className={`game-home-shell ${shelfOpen ? 'shelf-open' : 'shelf-closed'}`}>
       {/* ==================== LEFT: BOUNDED 3D MINIATURE CODEX SHELF ==================== */}
-      <aside className="game-shelf" aria-label="宜家 3D 家具图鉴货架">
+      <aside className="game-shelf" aria-label={t('catalog')}>
         <div className="shelf-header">
           <div className="shelf-brand">
             <span className="ikea-cube-badge" aria-hidden="true">
@@ -262,7 +265,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             <div className="shelf-brand-text">
               <div className="shelf-title">FLATPACK</div>
               <div className="shelf-progress-line">
-                <span>已拼装</span>
+                <span>{t('completed')}</span>
                 <strong>
                   {completedIds.length} / {catalog.length}
                 </strong>
@@ -277,8 +280,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               setShelfOpen(false);
               soundEngine.playUiPress();
             }}
-            title="收起货架，全屏欣赏"
-            aria-label="收起货架"
+            title={t('closeShelf')}
+            aria-label={t('closeShelf')}
           >
             <PanelLeftClose size={16} />
           </button>
@@ -295,8 +298,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 setSearchQuery(e.target.value);
                 setVisibleLimit(PAGE_SIZE);
               }}
-              placeholder="搜索家具名称或货号"
-              aria-label="搜索宜家家具"
+              placeholder={t('search')}
+              aria-label={t('search')}
             />
             {searchQuery && (
               <button
@@ -307,7 +310,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                   setVisibleLimit(PAGE_SIZE);
                   soundEngine.playUiPress();
                 }}
-                aria-label="清空"
+                aria-label={t('clear')}
               >
                 <X size={13} />
               </button>
@@ -318,27 +321,27 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             type="button"
             className="g-btn g-btn-yellow g-btn-icon mystery-btn"
             onClick={handleRandomPick}
-            title="随机抽一件家具"
-            aria-label="随机抽一件"
+            title={t('random')}
+            aria-label={t('random')}
           >
             <Dices size={17} />
           </button>
         </div>
 
         {/* Clean 7-Category Recessed Tabs */}
-        <div className="shelf-tabs-well" role="tablist" aria-label="家具品类">
+        <div className="shelf-tabs-well" role="tablist" aria-label={t('categories')}>
           {FILTER_TABS.map((tab) => {
-            const active = activeFilter === tab.key;
+            const active = activeFilter === tab;
             return (
               <button
-                key={tab.key}
+                key={tab}
                 type="button"
                 role="tab"
                 aria-selected={active}
                 className={`shelf-tab ${active ? 'active' : ''}`}
-                onClick={() => handleFilterChange(tab.key)}
+                onClick={() => handleFilterChange(tab)}
               >
-                <span>{tab.label}</span>
+                <span>{tab === 'all' ? t('all') : localizeCategory(tab, locale)}</span>
               </button>
             );
           })}
@@ -363,7 +366,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
           {filteredCatalog.length === 0 && (
             <div className="shelf-empty">
-              <p>货架里没找到“{searchQuery}”</p>
+              <p>{t('emptySearch', { query: searchQuery })}</p>
               <button
                 type="button"
                 className="g-btn g-btn-sm"
@@ -373,7 +376,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                   soundEngine.playUiPress();
                 }}
               >
-                看全部 {catalog.length} 件
+                {t('showAll', { count: catalog.length })}
               </button>
             </div>
           )}
@@ -388,7 +391,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                   soundEngine.playUiPress();
                 }}
               >
-                翻出更多（还有 {remainingCount} 件）
+                {t('more', { count: remainingCount })}
               </button>
             </div>
           )}
@@ -396,7 +399,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
       </aside>
 
       {/* ==================== RIGHT: ALWAYS-ON LIVE 3D TURNTABLE DIORAMA ==================== */}
-      <main className="game-stage-area" aria-label="3D 家具互动转盘">
+      <main className="game-stage-area" aria-label={t('stage')}>
         <div className="game-stage-canvas">
           <FurnitureViewport
             model={featuredModel}
@@ -421,16 +424,17 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 }}
               >
                 <PanelLeftOpen size={15} />
-                <span>图鉴货架</span>
+                <span>{t('shelf')}</span>
                 <span className="g-pill-yellow">{catalog.length}</span>
               </button>
             )}
           </div>
 
-          <div className="stage-hud-right">
-            <div className="paper-segment" aria-label="展台画风">
-              <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>图纸</button>
-              <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>实木</button>
+          <div className="stage-hud-right game-stage-tools">
+            <LanguageSwitcher />
+            <div className="paper-segment" aria-label={t('style')}>
+              <button aria-pressed={visualStyle === 'line-manual'} onClick={() => onVisualPreference('line-manual')}>{t('manual')}</button>
+              <button aria-pressed={visualStyle === 'matte-wood'} onClick={() => onVisualPreference('matte-wood')}>{t('wood')}</button>
             </div>
             <button
               type="button"
@@ -439,8 +443,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 setHeroXray((v) => !v);
                 soundEngine.playUiPress();
               }}
-              title="透视内部木销与螺孔"
-              aria-label="透视"
+              title={t('xray')}
+              aria-label={t('xray')}
             >
               <Scan size={16} />
             </button>
@@ -452,8 +456,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 setWobbleToken((n) => n + 1);
                 soundEngine.playWobbleCreak();
               }}
-              title="摇一摇试稳"
-              aria-label="摇一摇试稳"
+              title={t('wobble')}
+              aria-label={t('wobble')}
             >
               <Sparkles size={16} />
             </button>
@@ -466,8 +470,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 setHeroExplode(0);
                 soundEngine.playUiPress();
               }}
-              title="视角回正"
-              aria-label="视角回正"
+              title={t('resetView')}
+              aria-label={t('resetView')}
             >
               <RotateCcw size={16} />
             </button>
@@ -476,8 +480,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               type="button"
               className="g-btn g-btn-icon"
               onClick={onToggleSound}
-              title={soundOn ? '关闭音效' : '开启音效'}
-              aria-label={soundOn ? '关闭音效' : '开启音效'}
+              title={soundOn ? t('mute') : t('unmute')}
+              aria-label={soundOn ? t('mute') : t('unmute')}
             >
               {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
@@ -493,7 +497,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 {isFeaturedCompleted && (
                   <span className="plaque-done-tag">
                     <Check size={11} strokeWidth={3} />
-                    <span>已完工</span>
+                    <span>{t('completed')}</span>
                   </span>
                 )}
 
@@ -507,9 +511,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               <div className="plaque-specs">
                 <span>{featuredModel.meta.dimensions}</span>
                 <span className="dot">·</span>
-                <span>{featuredModel.parts.filter((part) => part.category !== 'hardware').length} 板件</span>
-                <span className="dot">·</span>
-                <span>{featuredModel.meta.hardwareCount} 五金</span>
+                <span>{t('partCounts', { panels: featuredModel.parts.filter((part) => part.category !== 'hardware').length, hardware: featuredModel.meta.hardwareCount })}</span>
               </div>
 
 
@@ -518,7 +520,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
           <div className="stage-console-right">
             <div className="stage-fader-pod">
-              <ScaleSlider value={heroExplode} onChange={setHeroExplode} label="拆散" />
+              <ScaleSlider value={heroExplode} onChange={setHeroExplode}  />
             </div>
 
             <div className="stage-action-group">
@@ -531,7 +533,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 }}
               >
                 <Hammer size={16} />
-                <span>{featuredModel.prepGuide ? '开箱清点' : '亲手拼装'}</span>
+                <span>{t(featuredModel.prepGuide ? 'mode.unpack' : 'mode.build')}</span>
               </button>
 
               <button
@@ -543,10 +545,10 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 }}
               >
                 <Wrench size={15} />
-                <span>分步装拆</span>
+                <span>{t('mode.guide')}</span>
               </button>
 
-              {featuredModel.prepGuide && <button type="button" className="g-btn g-btn-lg" onClick={() => onEnterWorkbench(featuredModel.meta.id, 'build')}>亲手拼装</button>}
+              {featuredModel.prepGuide && <button type="button" className="g-btn g-btn-lg" onClick={() => onEnterWorkbench(featuredModel.meta.id, 'build')}>{t('mode.build')}</button>}
               <button
                 type="button"
                 className="g-btn g-btn-lg"
@@ -556,7 +558,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 }}
               >
                 <Layers size={15} />
-                <span>探索</span>
+                <span>{t('mode.inspect')}</span>
               </button>
             </div>
           </div>

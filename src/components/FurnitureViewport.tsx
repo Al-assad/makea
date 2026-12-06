@@ -21,6 +21,7 @@ import {
   createWoodenMalletObject,
   stylePartObject,
 } from '../three/materials';
+import { useLocale } from '../i18n';
 
 export type { AppMode, GuideDirection } from '../types/furniture';
 
@@ -196,6 +197,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
 }
 
 export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -1195,7 +1197,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     <div
       ref={containerRef}
       className="viewport-canvas"
-      aria-label={`${props.model.meta.series} 3D 交互展台`}
+      aria-label={`${props.model.meta.series} · ${t('stage')}`}
     />
   );
 };

@@ -9,6 +9,8 @@ import {
   FURNITURE_MODELS,
   getFurnitureModelById,
 } from './models';
+import { useLocale } from './i18n';
+import { localizeModel } from './i18n/localizeModel';
 import { soundEngine } from './utils/sound';
 
 const VISUAL_STORAGE_KEY = 'flatpack_visual_preference';
@@ -51,6 +53,7 @@ function loadCompletedIds(): string[] {
 }
 
 export function App() {
+  const { locale } = useLocale();
   const [route, setRoute] = useState<RouteState>(parseHashRoute);
   const [visualPreference, setVisualPreference] = useState<VisualStyle | null>(() => {
     try {
@@ -123,7 +126,7 @@ export function App() {
     setRoute((prev) => ({ ...prev, view: 'home' }));
   }, []);
 
-  const activeWorkbenchModel = useMemo(() => {
+  const rawWorkbenchModel = useMemo(() => {
     if (route.view !== 'workbench') return null;
     return (
       getFurnitureModelById(route.modelId, IKEA_CATALOG) ??
@@ -131,11 +134,14 @@ export function App() {
     );
   }, [route.view, route.modelId]);
 
+  const activeWorkbenchModel = useMemo(() => rawWorkbenchModel && localizeModel(rawWorkbenchModel, locale), [rawWorkbenchModel, locale]);
+  const localizedModels = useMemo(() => FURNITURE_MODELS.map((model) => localizeModel(model, locale)), [locale]);
+
   if (route.view === 'workbench' && activeWorkbenchModel) {
     return (
       <AssemblyWorkbench
         model={activeWorkbenchModel}
-        allModels={FURNITURE_MODELS}
+        allModels={localizedModels}
         initialMode={route.mode}
         visualPreference={visualPreference}
         onVisualPreference={changeVisualPreference}
