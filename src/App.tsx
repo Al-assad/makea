@@ -15,6 +15,7 @@ import { localizeModel } from './i18n/localizeModel';
 import { soundEngine } from './utils/sound';
 
 const VIEW_STORAGE_KEY = 'makea_view_mode_v1';
+const SOUND_STORAGE_KEY = 'makea_sound_enabled_v1';
 const LEGACY_VIEW_KEYS = ['makea_visual_preference', 'flatpack_visual_preference'];
 const LANDING_MODEL_IDS = ['billy', 'bekvam', 'fjallbo', 'raskog'];
 const COMPLETED_STORAGE_KEY = 'makea_completed_v1';
@@ -59,6 +60,14 @@ function loadViewPreference(): ViewMode | null {
   return null;
 }
 
+function loadSoundPreference() {
+  try {
+    return window.localStorage.getItem(SOUND_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 function loadCompletedIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -84,11 +93,12 @@ export function App() {
     setViewPreference(value);
     try { window.localStorage.setItem(VIEW_STORAGE_KEY, value); } catch { /* session preference still applies */ }
   }, []);
-  const [soundOn, setSoundOn] = useState<boolean>(true);
+  const [soundOn, setSoundOn] = useState(loadSoundPreference);
   const [completedIds, setCompletedIds] = useState<string[]>(loadCompletedIds);
 
   useEffect(() => {
-    soundEngine.enabled = soundOn;
+    soundEngine.setEnabled(soundOn);
+    try { window.localStorage.setItem(SOUND_STORAGE_KEY, String(soundOn)); } catch { /* session preference still applies */ }
   }, [soundOn]);
 
   useEffect(() => {
@@ -140,7 +150,13 @@ export function App() {
     () => LANDING_MODEL_IDS.map((id) => localizeModel(FURNITURE_MODEL_MAP[id], locale)),
     [locale],
   );
-  const toggleSound = useCallback(() => setSoundOn((value) => !value), []);
+  const toggleSound = useCallback(() => {
+    const next = !soundOn;
+    // Resume audio inside the button or keyboard gesture.
+    soundEngine.setEnabled(next);
+    setSoundOn(next);
+    if (next) soundEngine.playUiPress();
+  }, [soundOn]);
 
   if (route.view === 'workbench' && activeWorkbenchModel) {
     return (

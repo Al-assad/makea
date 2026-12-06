@@ -125,19 +125,18 @@ const SlideTrackControl: React.FC<{
     const rect = el.getBoundingClientRect();
     const pad = 22;
     const ratio = Math.max(0, Math.min(1, (clientX - (rect.left + pad)) / Math.max(1, rect.width - pad * 2)));
+    if (ratio >= SLIDE_COMMIT_THRESHOLD) {
+      committedRef.current = true;
+      draggingRef.current = false;
+      onCommit();
+      return;
+    }
     const bucket = Math.floor(ratio * 8);
     if (bucket !== lastBucketRef.current) {
       lastBucketRef.current = bucket;
       soundEngine.playSlideTick(ratio);
     }
-    if (ratio >= SLIDE_COMMIT_THRESHOLD) {
-      committedRef.current = true;
-      draggingRef.current = false;
-      onChange(1);
-      onCommit();
-    } else {
-      onChange(ratio);
-    }
+    onChange(ratio);
   };
 
   return (
@@ -157,9 +156,11 @@ const SlideTrackControl: React.FC<{
         event.preventDefault();
         const next = event.key === 'End' ? 1 : event.key === 'Home' ? 0 :
           Math.max(0, Math.min(1, value + (event.key === 'ArrowUp' ? .1 : -.1)));
-        soundEngine.playSlideTick(next);
-        onChange(next);
         if (next >= SLIDE_COMMIT_THRESHOLD) onCommit();
+        else {
+          soundEngine.playSlideTick(next);
+          onChange(next);
+        }
       }}
       onPointerCancel={() => { draggingRef.current = false; }}
       onPointerDown={(e) => {
@@ -283,6 +284,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
   // Build state
   const [builtTaskCount, setBuiltTaskCount] = useState(0);
+  const committedTaskCount = useRef(0);
   const [buildRotationOffset, setBuildRotationOffset] = useState(() => {
     const first = model.buildTasks[0];
     return first ? (partMap[first.primaryPartId]?.buildRotationSteps ?? 0) : 0;
@@ -367,6 +369,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     setRowHighlight([]);
     setGuideDirection('assemble');
     setGuideReplayToken((n) => n + 1);
+    committedTaskCount.current = 0;
     setBuiltTaskCount(0);
     const first = model.buildTasks[0];
     setBuildRotationOffset(
@@ -433,23 +436,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   }, [mode, resetInteractionMotion]);
 
   const commitCurrentBuildTask = useCallback(
-    (alreadyPlayedSound = false) => {
-      if (!activeBuildTask) return;
-      const kind = resolveInteraction(activeBuildTask, partMap[activeBuildTask.primaryPartId] ?? null);
+    () => {
+      if (!activeBuildTask || committedTaskCount.current !== builtTaskCount) return;
+      const nextCount = builtTaskCount + 1;
+      // Pointer handlers, keyboard frames and the mallet timer can reach the same step.
+      committedTaskCount.current = nextCount;
       resetInteractionMotion();
-
-      if (!alreadyPlayedSound) {
-        if (kind === 'screw') soundEngine.playRatchetTighten();
-        else if (kind === 'cam-lock') soundEngine.playCamLockSnap();
-        else if (kind === 'click-latch') soundEngine.playClickLatch();
-        else if (kind === 'tap-hammer') soundEngine.playMalletTap(requiredTaps, requiredTaps);
-        else soundEngine.playWoodSnap();
-      }
-
+      soundEngine.playStepComplete(activeInteraction);
       setBuildSnapToken((n) => n + 1);
       setBuildFeedback(false);
-
-      const nextCount = builtTaskCount + 1;
       setBuiltTaskCount(nextCount);
 
       if (nextCount < model.buildTasks.length) {
@@ -465,10 +460,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     },
     [
       activeBuildTask,
+      activeInteraction,
       builtTaskCount,
       model.buildTasks,
       partMap,
-      requiredTaps,
       resetInteractionMotion,
       onCompleteBuild,
     ],
@@ -494,6 +489,11 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       progressRef.current = next;
       setInteractionProgress(next);
 
+      if (next >= 1) {
+        commitCurrentBuildTask();
+        return;
+      }
+
       const buckets = isCam ? 4 : 6;
       const bucket = Math.floor(next * buckets);
       if (bucket > holdLastClickBucketRef.current) {
@@ -502,13 +502,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         else soundEngine.playSingleRatchetClick(next);
       }
 
-      if (next >= 1) {
-        holdRafRef.current = null;
-        setIsHoldingAction(false);
-        if (isCam) soundEngine.playCamLockSnap();
-        commitCurrentBuildTask(true);
-        return;
-      }
       holdRafRef.current = requestAnimationFrame(tick);
     };
 
@@ -531,14 +524,11 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       const next = Math.max(0, Math.min(1, previous + direction * elapsed / (automatic ? 320 : 850)));
       progressRef.current = next;
       setInteractionProgress(next);
-      if (Math.floor(next * 8) !== Math.floor(previous * 8)) soundEngine.playSlideTick(next);
-
       if (next >= SLIDE_COMMIT_THRESHOLD) {
-        holdRafRef.current = null;
-        soundEngine.playWoodSnap();
-        commitCurrentBuildTask(true);
+        commitCurrentBuildTask();
         return;
       }
+      if (Math.floor(next * 8) !== Math.floor(previous * 8)) soundEngine.playSlideTick(next);
       holdRafRef.current = requestAnimationFrame(tick);
     };
     holdRafRef.current = requestAnimationFrame(tick);
@@ -549,7 +539,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     if (!activeBuildTask || activeInteraction !== 'tap-hammer' || pendingTapCommit.current !== null) return;
     const nextHits = Math.round(progressRef.current * requiredTaps) + 1;
     setMalletHitToken((n) => n + 1);
-    soundEngine.playMalletTap(nextHits, requiredTaps);
 
     if (nextHits >= requiredTaps) {
       progressRef.current = 1;
@@ -557,9 +546,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       setTapHits(nextHits);
       pendingTapCommit.current = window.setTimeout(() => {
         pendingTapCommit.current = null;
-        commitCurrentBuildTask(true);
+        commitCurrentBuildTask();
       }, 115);
     } else {
+      soundEngine.playMalletTap(nextHits, requiredTaps);
       const ratio = nextHits / requiredTaps;
       progressRef.current = ratio;
       setInteractionProgress(ratio);
@@ -623,7 +613,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return;
     }
     if (activeInteraction === 'click-latch') {
-      commitCurrentBuildTask(false);
+      commitCurrentBuildTask();
       return;
     }
 
@@ -634,7 +624,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       return;
     }
 
-    commitCurrentBuildTask(false);
+    commitCurrentBuildTask();
   }, [
     activeBuildTask,
     activeInteraction,
@@ -651,9 +641,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     } else if (activeInteraction === 'slide-track') {
       startSlideMotion(true);
     } else if (activeInteraction === 'screw' || activeInteraction === 'cam-lock') {
-      commitCurrentBuildTask(false);
+      commitCurrentBuildTask();
     } else if (activeInteraction === 'click-latch') {
-      commitCurrentBuildTask(false);
+      commitCurrentBuildTask();
     } else if (activeBuildTask.needsAlignment) {
       handleRotateBuildPart();
     } else {
@@ -671,6 +661,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
   const handleResetBuild = useCallback(() => {
     resetInteractionMotion();
+    committedTaskCount.current = 0;
     setBuiltTaskCount(0);
     setBuildCameraZoomMode('auto');
     setBuildCameraCommand(null);
@@ -723,7 +714,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.isContentEditable || target?.closest('input, textarea, select, [role="textbox"], [role="menu"]')) return;
+      if (target?.isContentEditable || target?.closest('input, textarea, select, [role="textbox"]')) return;
+      if (event.code === 'KeyM' || event.key.toLowerCase() === 'm') {
+        event.preventDefault();
+        if (!event.repeat) onToggleSound();
+        return;
+      }
+      if (target?.closest('[role="menu"]')) return;
       const control = target?.closest('button, [role="slider"], summary, a');
       if (mode === 'guide' && !control && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         event.preventDefault();
@@ -798,7 +795,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   }, [
     mode, guideStepIndex, isBuildComplete, activeInteraction, activeBuildTask, canRotateBuildPart, viewMode, onChangeViewMode,
     handleGuideStepChange, handleRotateBuildPart, handlePlaceBuildPart, startHoldAction, stopHoldAction, startSlideMotion,
-    toggleBuildFocus, toggleBuildHints, clearKeyboardInput,
+    toggleBuildFocus, toggleBuildHints, clearKeyboardInput, onToggleSound,
   ]);
 
   const keyboardPrimaryPressed = isAnyKeyDown(pressedKeys, PRIMARY_KEYS);
@@ -886,10 +883,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             progressRef.current = v;
             setInteractionProgress(v);
           }}
-          onCommit={() => {
-            soundEngine.playWoodSnap();
-            commitCurrentBuildTask(true);
-          }}
+          onCommit={commitCurrentBuildTask}
           label={t('slide')}
         />
       );
@@ -989,7 +983,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           className={`g-btn g-btn-blue grow${primaryPressClass}`}
           data-build-action
           aria-keyshortcuts="Space Enter"
-          onClick={() => commitCurrentBuildTask(false)}
+          onClick={() => commitCurrentBuildTask()}
         >
           <MousePointerClick size={15} />
           <span>{t('latch')}</span>
@@ -1102,7 +1096,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         <div className="paper-toolbar" role="toolbar" aria-label={t('toolbar')}>
           <ViewModeToggle value={viewMode} onChange={onChangeViewMode} />
           <LanguageSwitcher />
-          <button className="paper-button icon" title={t('sound')} aria-label={t('sound')} aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
+          <button className="paper-button icon" title={t('sound') + ' (M)'} aria-label={t('sound')} aria-keyshortcuts="M" aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
         </div>
       </header>
 
@@ -1202,13 +1196,19 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             {mode === 'unpack' && prep && <>
               <div className="paper-segment paper-prep-tabs">
                 <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
-                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>{t('parts')} <small>{t('partCounts', { panels: prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0), hardware: prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0) })}</small></button>
+                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>
+                  {t('parts')}{' '}
+                  <small>{t('partCounts', {
+                    panels: prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0),
+                    hardware: prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0),
+                  })}</small>
+                </button>
               </div>
               {prepTab === 'tools' ? <>
                 <h1>{t('preparation')}</h1>
                 <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
                 <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
-                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
+                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
                   <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
                 </details>)}</div>
               </> : <>
