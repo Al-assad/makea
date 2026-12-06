@@ -967,7 +967,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       </header>
 
       <div className="paper-layout">
-        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} aria-label={t('stage')}>
+        <section className={`paper-stage ${loupe ? 'has-loupe' : ''}`} ref={stageRef} data-mode={mode} data-view={viewMode} aria-label={t('stage')}>
           <div className="paper-viewport" ref={viewportRef} onPointerMove={(event) => {
             if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
           }}>

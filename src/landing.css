@@ -35,7 +35,7 @@
 .makea-landing {
   --ink: #242720;
   --muted: #625f53;
-  --paper: #f4f1e8;
+  --paper: #ede8dd;
   --rule: #d4d0c3;
   box-sizing: border-box;
   height: 100vh;
@@ -156,8 +156,11 @@
 .makea-colophon { display: block; margin-top: clamp(9px,2vh,20px); color: var(--muted); font-size: 10px; line-height: 1.35; }
 .makea-model-stage {
   position: relative; isolation: isolate; min-height: 0; min-width: 0; overflow: hidden;
-  background: #fff; border: 1px solid #e2ddd1; border-radius: 20px;
+  background: radial-gradient(ellipse 76% 68% at 50% 42%, #f7f4ec 0%, #ebe6da 65%, #e1dbcc 100%);
+  border: 1px solid #d6d0c2; border-radius: 20px;
+  transition: background 180ms ease;
 }
+.makea-model-stage[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
 .makea-model-ticket {
   position: absolute; right: 16px; top: 16px; display: grid; justify-items: end; gap: 2px;
   padding: 7px 10px; border-right: 3px solid #f5c518; background: #ffffffeb;

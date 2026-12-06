@@ -417,7 +417,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
       </aside>
 
       {/* ==================== RIGHT: ALWAYS-ON LIVE 3D TURNTABLE DIORAMA ==================== */}
-      <main className="game-stage-area" aria-label={t('stage')}>
+      <main className="game-stage-area" data-view={viewMode} aria-label={t('stage')}>
         <div className="game-stage-canvas" onPointerMove={(event) => {
           if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
         }}>

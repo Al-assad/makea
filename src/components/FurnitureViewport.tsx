@@ -274,11 +274,10 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     }
     animStateRef.current.camLerpActive = false;
 
-    // Background seamlessly matches cozy sunlit studio backdrop
+    // Keep WebGL canvas transparent so the CSS sunlit studio cyclorama (solid/xray)
+    // and crisp white drawing sheet (sketch) render seamlessly behind the 3D model.
     const scene = new THREE.Scene();
-    const studioBackground = new THREE.Color('#F7F5EF');
-    const paperBackground = new THREE.Color('#FFFFFF');
-    scene.background = showcaseMode ? null : studioBackground;
+    scene.background = null;
 
     const camera = new THREE.PerspectiveCamera(
       35,
@@ -292,7 +291,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: showcaseMode,
+      alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -641,7 +640,6 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
     function updateStageStyle(style: VisualStyle, mode: AppMode, isFlatStage: boolean) {
       const manual = style === 'line-manual';
-      if (!showcaseMode) scene.background = manual ? paperBackground : studioBackground;
       studioMarks.visible = !manual && !isFlatStage;
       floor.position.y = studioMarks.visible ? -0.019 : -0.0015;
       floorMat.opacity = manual ? 0.055 : 0.10;

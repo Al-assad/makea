@@ -35,7 +35,7 @@ function ModelStage({ model, mode }: { model: FurnitureModelDefinition; mode: Vi
   const part = model.parts.find(item => item.id === hoverId);
   const showcase = { autoBreathExplode: true, onCameraMoved: setMoved };
   return (
-    <section className="makea-model-stage" aria-label={t('stage')}>
+    <section className="makea-model-stage" data-view={mode} aria-label={t('stage')}>
       <FurnitureViewport model={model} variant="showcase" {...viewModeToViewportProps(mode)}
         {...showcase} onHoverPart={setHoverId} resetCameraToken={resetToken} />
       <div className="makea-model-ticket">

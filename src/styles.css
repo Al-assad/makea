@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
-  --room: #f4f1e8;
-  --paper: #fff;
-  --line: #e2ddd1;
-  --rule: #ece7dc;
+  --room: #e9e4d9;
+  --paper: #faf8f3;
+  --line: #dcd6c8;
+  --rule: #e9e4d9;
   --ink: #161614;
   --quiet: #5e5b54;
-  --muted: #8e8a81;
+  --muted: #8a857b;
   --yellow: #f5c518;
   --blue: #0058a3;
   --radius: 16px;
@@ -141,7 +141,13 @@ small { font-size: 12px; color: var(--quiet); }
   min-height: 0; min-width: 0; background: var(--paper);
   border: 1px solid var(--line); border-radius: var(--radius);
 }
-.paper-stage { position: relative; isolation: isolate; overflow: hidden; }
+.paper-stage {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: radial-gradient(ellipse 76% 68% at 50% 42%, #f7f4ec 0%, #ebe6da 65%, #e1dbcc 100%);
+  border-color: #d6d0c2;
+  transition: background 180ms ease;
+}
+.paper-stage[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
 .paper-viewport, .viewport-canvas { position: absolute; inset: 0; overflow: hidden; }
 .viewport-canvas canvas { display: block; width: 100%; height: 100%; }
 .paper-stage-step { position: absolute; top: 16px; left: 19px; display: grid; gap: 7px; justify-items: start; pointer-events: none; }
@@ -284,11 +290,12 @@ small { font-size: 12px; color: var(--quiet); }
 .shelf-tab:hover { border-color: #bdb5a4; background: #faf8f2; }
 .shelf-tab.active { color: var(--paper); background: var(--blue); border-color: #004480; }
 .shelf-scroll-body { overflow: auto; min-height: 0; padding: 5px 12px 12px; scrollbar-gutter: stable; }
-.crate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; }
-.crate-tile { text-align: left; position: relative; display: block; min-width: 0; padding: 4px 3px 7px; margin: 0; border: 1px solid transparent; border-bottom-color: var(--rule); border-radius: 8px; background: var(--paper); }
-.crate-tile:hover { background: #faf8f2; }
-.crate-tile.active { border-color: var(--blue); background: #f8f5eb; }
-.crate-thumb { display: grid; place-items: center; position: relative; aspect-ratio: 1.27; overflow: hidden; }
+.crate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.crate-tile { text-align: left; position: relative; display: block; min-width: 0; padding: 5px 5px 7px; margin: 0; border: 1px solid transparent; border-radius: 11px; background: transparent; transition: background 140ms ease, border-color 140ms ease, transform 110ms ease; }
+.crate-tile:hover { background: #f2eee5; border-color: #dfd9cc; }
+.crate-tile.active { border-color: var(--blue); background: #edf3f8; box-shadow: 0 1.5px 0 rgba(0, 88, 163, 0.22); }
+.crate-thumb { display: grid; place-items: center; position: relative; aspect-ratio: 1.24; overflow: hidden; background: #efece3; border-radius: 8px; margin-bottom: 5px; padding: 3px; }
+.crate-tile.active .crate-thumb { background: #e5eef5; }
 .crate-3d-render { width: 100%; height: 100%; object-fit: contain; }
 .crate-placeholder { display: grid; place-items: center; color: var(--quiet); }
 .crate-done-stamp { position: absolute; right: 2px; top: 3px; border-radius: 50%; display: grid; place-items: center; width: 16px; height: 16px; background: var(--yellow); }
@@ -298,7 +305,13 @@ small { font-size: 12px; color: var(--quiet); }
 .crate-cn { font-size: 10px; color: var(--quiet); }
 .shelf-empty { display: grid; gap: 10px; justify-items: start; margin: 16px 2px; }
 .shelf-more-wrap { display: flex; justify-content: center; margin-top: 12px; }
-.game-stage-area { display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; }
+.game-stage-area {
+  display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden;
+  background: radial-gradient(ellipse 76% 68% at 50% 42%, #f7f4ec 0%, #ebe6da 65%, #e1dbcc 100%);
+  border-color: #d6d0c2;
+  transition: background 180ms ease;
+}
+.game-stage-area[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
 .game-stage-canvas { position: relative; grid-row: 2; min-height: 0; }
 .game-stage-canvas .camera-reset { position: absolute; inset: auto 12px 10px auto; }
 .stage-part-tag {
@@ -327,7 +340,6 @@ small { font-size: 12px; color: var(--quiet); }
   .paper-modes { grid-row: 2; grid-column: 1 / -1; justify-content: flex-start; height: 33px; gap: 7px; }
   .paper-layout { height: calc(100dvh - 81px); grid-template-columns: minmax(0,1fr) 348px; }
   .paper-dock-body { padding: 18px; }
-  .paper-stage.has-loupe .paper-viewport { right: 140px; }
   .manual-loupe { width: 132px; top: 10px; right: 9px; }
 }
 @media (max-width: 780px) {
