@@ -348,20 +348,19 @@ small { font-size: 12px; color: var(--quiet); }
 .paper-row-label small { display: block; margin-top: 2px; }
 .paper-letter {
   flex: none; display: grid; place-items: center; min-width: 22px; height: 22px;
-  padding: 0 3px; border: 1px solid #dfc15a; border-radius: 50%; background: #fbf1c7;
-  color: #362c0b; font-size: 11px; font-weight: 800; line-height: 1;
-  box-shadow: 0 1px 0 #e6d180;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  padding: 0 3px; border: 1px solid #dad3c3; border-radius: 50%; background: #efeae0;
+  color: #2b2924; font-size: 11px; font-weight: 750; line-height: 1;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 button.paper-part-row:hover, .paper-inventory-row:hover, .paper-rules summary:hover { background: #f3efe5; }
 button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-letter {
-  background: var(--blue); border-color: #004480; color: var(--paper-card); box-shadow: 0 1px 0 #003a6e;
+  background: var(--blue); border-color: #004480; color: var(--paper-card);
 }
 .paper-rules .paper-part-row:is([aria-current], [aria-pressed="true"], [data-highlighted="true"]) {
   background: #e8f1f8; box-shadow: inset 3px 0 0 var(--blue);
 }
 .paper-part-row:is([aria-current], [aria-pressed="true"], [data-highlighted="true"]) .paper-letter {
-  border-color: #004480; color: var(--paper-card); background: var(--blue); box-shadow: 0 1px 0 #003a6e;
+  border-color: #004480; color: var(--paper-card); background: var(--blue);
 }
 .paper-rules :is(button, summary):focus-visible { outline-offset: -3px; }
 .paper-missing {
