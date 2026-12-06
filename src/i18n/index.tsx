@@ -3,7 +3,8 @@ import { soundEngine } from '../utils/sound';
 import { LOCALE_META, SUPPORTED_LOCALES, type Locale } from './types';
 import { translateUI, type UIKey, type UIValues } from './ui';
 
-const STORAGE_KEY = 'flatpack_locale_v1';
+const STORAGE_KEY = 'makea_locale_v1';
+const LEGACY_STORAGE_KEY = 'flatpack_locale_v1';
 
 function matchLocale(tag: string | null | undefined): Locale | undefined {
   const value = tag?.trim().toLowerCase().split('-')[0];
@@ -16,7 +17,9 @@ export function detectInitialLocale(): Locale {
   const fromUrl = matchLocale(new URLSearchParams(window.location.search).get('lang'));
   if (fromUrl) return fromUrl;
   try {
-    const saved = matchLocale(window.localStorage.getItem(STORAGE_KEY));
+    const saved = matchLocale(
+      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY),
+    );
     if (saved) return saved;
   } catch {
     // Browser language remains available when local storage is restricted.

@@ -13,8 +13,10 @@ import { useLocale } from './i18n';
 import { localizeModel } from './i18n/localizeModel';
 import { soundEngine } from './utils/sound';
 
-const VISUAL_STORAGE_KEY = 'flatpack_visual_preference';
-const COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
+const VISUAL_STORAGE_KEY = 'makea_visual_preference';
+const LEGACY_VISUAL_STORAGE_KEY = 'flatpack_visual_preference';
+const COMPLETED_STORAGE_KEY = 'makea_completed_v1';
+const LEGACY_COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
 
 interface RouteState {
   view: 'home' | 'workbench';
@@ -43,7 +45,9 @@ function parseHashRoute(): RouteState {
 function loadCompletedIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(COMPLETED_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(COMPLETED_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_COMPLETED_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
@@ -57,7 +61,9 @@ export function App() {
   const [route, setRoute] = useState<RouteState>(parseHashRoute);
   const [visualPreference, setVisualPreference] = useState<VisualStyle | null>(() => {
     try {
-      const value = window.localStorage.getItem(VISUAL_STORAGE_KEY);
+      const value =
+        window.localStorage.getItem(VISUAL_STORAGE_KEY) ??
+        window.localStorage.getItem(LEGACY_VISUAL_STORAGE_KEY);
       return value === 'line-manual' || value === 'matte-wood' ? value : null;
     } catch {
       return null;

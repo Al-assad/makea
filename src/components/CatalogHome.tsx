@@ -263,7 +263,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               </svg>
             </span>
             <div className="shelf-brand-text">
-              <div className="shelf-title">FLATPACK</div>
+              <div className="shelf-title">MAKEA</div>
               <div className="shelf-progress-line">
                 <span>{t('completed')}</span>
                 <strong>
@@ -395,6 +395,8 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
               </button>
             </div>
           )}
+
+          <p className="shelf-disclaimer">{t('unofficialNote')}</p>
         </div>
       </aside>
 

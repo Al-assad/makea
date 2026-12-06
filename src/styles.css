@@ -407,6 +407,7 @@ small { font-size: 12px; color: var(--quiet); }
 .paper-meta .paper-segment button { padding-inline: 7px; }
 .paper-dock-footer .paper-button, .paper-dock-footer .g-btn { max-width: 100%; text-wrap: balance; }
 .shelf-tabs-well { overflow-x: auto; scrollbar-width: thin; }
+.shelf-disclaimer { margin: 16px 4px 6px; font-size: 11px; line-height: 1.5; color: var(--muted); text-align: center; }
 .stage-hud-top { position: relative; z-index: 3; }
 
 @media (max-width: 490px) {

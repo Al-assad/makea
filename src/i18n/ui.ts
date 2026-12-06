@@ -2,7 +2,7 @@ import type { Locale } from './types';
 
 // Order: Simplified Chinese, English, Japanese, Korean, German, Swedish.
 const messages = {
-  'app.documentTitle': ['FLATPACK · 宜家家具拆装工作室','FLATPACK · Furniture Assembly Studio','FLATPACK · 家具組み立てスタジオ','FLATPACK · 가구 조립 스튜디오','FLATPACK · Möbelwerkstatt','FLATPACK · Möbelverkstad'],
+  'app.documentTitle': ['MAKEA · 3D 家具拆装图鉴','MAKEA · Playable 3D Furniture Studio','MAKEA · つくって遊ぶ 3D 家具図鑑','MAKEA · 직접 조립하는 3D 가구 도감','MAKEA · Interaktive 3D-Möbelwerkstatt','MAKEA · Interaktiv 3D-möbelverkstad'],
   language: ['语言','Language','言語','언어','Sprache','Språk'],
   shelf: ['货架','Catalog','カタログ','카탈로그','Katalog','Katalog'],
   catalog: ['宜家家具目录','IKEA furniture catalog','IKEA 家具カタログ','이케아 가구 카탈로그','IKEA Möbelkatalog','IKEA möbelkatalog'],
@@ -111,6 +111,14 @@ const messages = {
   'loupe.back-nail': ['背板钉入','Nail the back panel','背板に釘を打つ','뒷판에 못 박기','Rückwand annageln','Spika fast bakstycket'],
   'loupe.wall-bracket': ['防倾倒角码','Anti-tip bracket','転倒防止金具','전도 방지 브래킷','Kippschutzwinkel','Tippskyddsvinkel'],
   'loupe.shelf-pin': ['层板托钉','Shelf pin','棚受けダボ','선반 받침 핀','Bodenträger','Hyllbärare'],
+  unofficialNote: [
+    'MAKEA 为独立 3D 家具拆装互动图鉴，非宜家官方站点',
+    'MAKEA is an unofficial 3D assembly project, not affiliated with IKEA.',
+    'MAKEA は非公式の 3D 家具組み立てプロジェクトです（IKEA 公式ではありません）',
+    'MAKEA는 비공식 3D 가구 조립 프로젝트이며 IKEA와 무관합니다.',
+    'MAKEA ist ein inoffizielles 3D-Projekt und steht in keiner Verbindung zu IKEA.',
+    'MAKEA är ett inofficiellt 3D-projekt utan koppling till IKEA.',
+  ],
 } as const satisfies Record<string, readonly [string, string, string, string, string, string]>;
 
 export type UIKey = keyof typeof messages;
