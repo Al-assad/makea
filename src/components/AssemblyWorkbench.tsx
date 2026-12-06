@@ -70,6 +70,22 @@ const CAMERA_COMMAND_KEYS: Partial<Record<string, BuildCameraCommand['kind']>> =
   KeyS: 'zoom-out', Minus: 'zoom-out', NumpadSubtract: 'zoom-out',
 };
 const NEXT_VIEW_MODE: Record<ViewMode, ViewMode> = { solid: 'xray', xray: 'solid' };
+const CONFETTI_PIECES = Array.from({ length: 24 }, (_, idx) => {
+  const colors = ['#0058a3', '#ffda1a', '#fdfbf6', '#2277bf', '#f5c518', '#d9a441'];
+  const spread = ((idx % 12) - 5.5) * 28 + (idx >= 12 ? 12 : -10);
+  const drop = 190 + (idx % 5) * 58;
+  const delay = (idx % 6) * 55;
+  const rot = (idx % 2 === 0 ? 1 : -1) * (240 + (idx % 5) * 90);
+  return {
+    id: idx,
+    color: colors[idx % colors.length],
+    dx: `${spread}px`,
+    dy: `${drop}px`,
+    delay: `${delay}ms`,
+    rot: `${rot}deg`,
+    round: idx % 4 === 0,
+  };
+});
 
 function isAnyKeyDown(pressed: ReadonlySet<string>, keys: readonly string[]) {
   return keys.some((key) => pressed.has(key));
@@ -85,6 +101,8 @@ interface AssemblyWorkbenchProps {
   soundOn: boolean;
   onToggleSound: () => void;
   isCompleted: boolean;
+  completedCount?: number;
+  totalCatalogCount?: number;
   onCompleteBuild: () => void;
   onSelectModel: (modelId: string) => void;
   onBackHome: () => void;
@@ -208,6 +226,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   soundOn,
   onToggleSound,
   isCompleted,
+  completedCount = 1,
+  totalCatalogCount = 250,
   onCompleteBuild,
   onSelectModel,
   onBackHome,
@@ -231,8 +251,9 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [guideAutoPlay, setGuideAutoPlay] = useState(false);
   const isMobileViewport = useMobileViewport();
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
-  const [mobileLiveLoupeOpen, setMobileLiveLoupeOpen] = useState(false);
+  const [mobileLiveLoupeOpen, setMobileLiveLoupeOpen] = useState(true);
   const mobileSheetBodyId = useId();
+  const dockRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const leaderRef = useRef<SVGGElement>(null);
@@ -450,14 +471,15 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     activeInteraction === 'tap-hammer' || activeInteraction === 'click-latch'
   );
   const isLiveBuildLoupeActive = canShowLiveBuildLoupe && (!isMobileViewport || mobileLiveLoupeOpen);
-  const showMobileSheet = mobileSheetExpanded;
+  const isMobileBuildComplete = isMobileViewport && mode === 'build' && isBuildComplete;
+  const showMobileSheet = mobileSheetExpanded && !isMobileBuildComplete;
   const selectPart = (id: string | null) => {
     setSelectedPartId(id);
     if (isMobileViewport && mode === 'inspect') setMobileSheetExpanded(id !== null);
   };
   useEffect(() => {
-    setMobileSheetExpanded(mode === 'build' && isBuildComplete);
-    setMobileLiveLoupeOpen(false);
+    setMobileSheetExpanded(false);
+    setMobileLiveLoupeOpen(true);
   }, [mode, model.meta.id, isBuildComplete]);
   const canRotateBuildPart = activeInteraction === 'snap' && !!activeBuildTask?.needsAlignment;
 
@@ -1164,7 +1186,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       ? (selectedPart.dimensions || t('partDetails'))
       : `${model.meta.dimensions} · ${t('partCounts', { panels: panelCount, hardware: model.meta.hardwareCount })}`,
     title: selectedPart?.name ?? `${model.meta.series} · ${model.meta.cnName}`,
-    badge: selectedPart ? t('partDetails') : t(inspectFlat ? 'prepDrawer' : 'partIndex'),
+    badge: selectedPart ? t('partDetails') : t(inspectFlat || inspectPanelTab === 'prep' ? 'prepDrawer' : 'partIndex'),
     tone: 'default' as const,
   };
   const stageControls = <>
@@ -1210,7 +1232,82 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       </div>
     )}
 
-    {mode === 'guide' && (
+    {mode === 'guide' && (isMobileViewport ? (
+      <div className="mobile-guide-console" role="region" aria-label={t('mode.guide')}>
+        <div className="mobile-guide-meta-row">
+          <nav className="guide-step-dots" aria-label={t('jumpStep')}>
+            {model.steps.map((step, i) => (
+              <button
+                key={step.index}
+                type="button"
+                aria-current={i === guideStepIndex ? 'step' : undefined}
+                aria-label={t('step', { step: i + 1 })}
+                title={t('step', { step: i + 1 })}
+                onClick={() => handleGuideStepChange(i)}
+              />
+            ))}
+          </nav>
+          <div className="mobile-guide-util-group">
+            <button
+              type="button"
+              className="paper-button icon mobile-guide-util-btn"
+              disabled={guideStepIndex === 0}
+              aria-label={t('guideStartOver')}
+              title={t('guideStartOver')}
+              onClick={() => handleGuideStepChange(0)}
+            >
+              <SkipBack size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="paper-button icon mobile-guide-util-btn"
+              aria-label={t('replay')}
+              title={t('replay')}
+              onClick={() => {
+                setGuideAutoPlay(false);
+                setGuideReplayToken((n) => n + 1);
+                soundEngine.playUiPress();
+              }}
+            >
+              <RotateCw size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`paper-button icon mobile-guide-util-btn${guideAutoPlay ? ' active' : ''}`}
+              aria-label={guideAutoLabel}
+              title={guideAutoLabel}
+              aria-pressed={guideAutoPlay}
+              onClick={toggleGuideAutoPlay}
+            >
+              {guideAutoPlay ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+        <div className="mobile-guide-primary-row">
+          <button
+            type="button"
+            className="paper-button mobile-guide-prev"
+            disabled={guideStepIndex === 0}
+            aria-label={t('previous')}
+            onClick={() => handleGuideStepChange(guideStepIndex - 1)}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>{t('previous')}</span>
+          </button>
+          <button
+            type="button"
+            className={`paper-button mobile-guide-next ${isLastGuideStep ? 'primary guide-build-btn' : 'guide-next-btn'}`}
+            onClick={() => {
+              if (isLastGuideStep) switchMode('build');
+              else handleGuideStepChange(guideStepIndex + 1);
+            }}
+          >
+            <span>{t(isLastGuideStep ? 'startBuild' : 'upNext')}</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    ) : (
       <div className="stage-center-dock guide-theater-bar" role="region" aria-label={t('mode.guide')}>
         <nav className="guide-step-dots" aria-label={t('jumpStep')}>
           {model.steps.map((step, i) => (
@@ -1224,7 +1321,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             />
           ))}
         </nav>
-        <div className={`guide-theater-controls${isMobileViewport && isLastGuideStep ? ' guide-handoff' : ''}`}>
+        <div className="guide-theater-controls">
           <button
             type="button"
             className="paper-button icon guide-start-btn"
@@ -1272,29 +1369,44 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           </button>
           <button
             type="button"
-            className={`paper-button ${isMobileViewport && isLastGuideStep ? 'primary guide-build-btn' : 'guide-next-btn'}`}
-            disabled={isLastGuideStep && !isMobileViewport}
-            onClick={() => {
-              if (isLastGuideStep) switchMode('build');
-              else handleGuideStepChange(guideStepIndex + 1);
-            }}
+            className="paper-button guide-next-btn"
+            disabled={isLastGuideStep}
+            onClick={() => handleGuideStepChange(guideStepIndex + 1)}
           >
-            <span>{t(isLastGuideStep ? (isMobileViewport ? 'startBuild' : 'guideLastStep') : 'upNext')}</span>
-            {isLastGuideStep && !isMobileViewport ? <Check size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
+            <span>{t(isLastGuideStep ? 'guideLastStep' : 'upNext')}</span>
+            {isLastGuideStep ? <Check size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
           </button>
         </div>
       </div>
-    )}
+    ))}
 
   </>;
-  const buildControls = isBuildComplete ? <>
+  const buildControls = isBuildComplete ? (isMobileViewport ? <>
+    <button
+      type="button"
+      className="paper-button icon mobile-complete-restart"
+      aria-label={t('restart')}
+      title={t('restart')}
+      onClick={handleResetBuild}
+    >
+      <RotateCcw size={16} aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      className="paper-button mobile-complete-wobble"
+      onClick={handleWobbleTest}
+    >
+      {t('wobble')}
+    </button>
+    <button type="button" className="paper-button primary mobile-complete-home" onClick={onBackHome}>
+      <span>{t('backShelf')}</span>
+      <ArrowRight size={15} aria-hidden="true" />
+    </button>
+  </> : <>
     <button
       type="button"
       className="paper-button"
-      onClick={() => {
-        if (isMobileViewport) setMobileSheetExpanded(false);
-        handleWobbleTest();
-      }}
+      onClick={handleWobbleTest}
     >
       {t('wobble')}
     </button>
@@ -1302,7 +1414,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
       <span>{t('backShelf')}</span>
       <ArrowRight size={15} />
     </button>
-  </> : renderPrimaryInteractionControl(isMobileViewport);
+  </>) : renderPrimaryInteractionControl(isMobileViewport);
 
   return (
     <div className="studio-shell paper-studio">
@@ -1334,9 +1446,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
         <nav className="paper-modes" aria-label={t('modes')}>
           {modeTabs.map((tab) => <button key={tab.id} aria-current={mode === tab.id ? 'step' : undefined}
-            onClick={() => switchMode(tab.id)}>{tab.label}
-            {tab.id === 'guide' && mode === 'guide' && <small>{guideStepIndex + 1}/{model.steps.length}</small>}
-          </button>)}
+            onClick={() => switchMode(tab.id)}>{tab.label}</button>)}
         </nav>
 
         <div className="paper-toolbar" role="toolbar" aria-label={t('toolbar')}>
@@ -1378,8 +1488,41 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               </g>
             </svg>
             {loupe && <ManualLoupe loupe={loupe} visualStyle={viewportProps.visualStyle} />}
-            {isLiveBuildLoupeActive && <span ref={liveLoupeBadgeRef} className="live-loupe-badge" style={{ visibility: 'hidden' }}>{t('liveLoupe')}</span>}
+            {isLiveBuildLoupeActive && (
+              <span ref={liveLoupeBadgeRef} className="live-loupe-badge" style={{ visibility: 'hidden' }}>
+                {t(isMobileViewport ? 'closeup' : 'liveLoupe')}
+              </span>
+            )}
           </>}
+
+          {isMobileBuildComplete && (
+            <>
+              <div className="build-confetti-burst" aria-hidden="true">
+                {CONFETTI_PIECES.map((piece) => (
+                  <span
+                    key={piece.id}
+                    className={`confetti-piece${piece.round ? ' round' : ''}`}
+                    style={{
+                      '--c-color': piece.color,
+                      '--c-dx': piece.dx,
+                      '--c-dy': piece.dy,
+                      '--c-delay': piece.delay,
+                      '--c-rot': piece.rot,
+                    } as React.CSSProperties}
+                  />
+                ))}
+              </div>
+              <div className="mobile-complete-banner" role="status">
+                <span className="paper-check mobile-complete-seal" aria-hidden="true">
+                  <Check size={16} strokeWidth={3} />
+                </span>
+                <div className="mobile-complete-copy">
+                  <strong>{t('congratulations', { series: model.meta.series })}</strong>
+                  <span>{t('collectedProgress', { current: Math.max(1, completedCount), total: totalCatalogCount })}</span>
+                </div>
+              </div>
+            </>
+          )}
 
           {callouts.map((callout) => <button key={callout.id} className="paper-callout"
             ref={(element) => { if (element) calloutElements.current.set(callout.id, element); else calloutElements.current.delete(callout.id); }}
@@ -1404,53 +1547,68 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               (activeInteraction === 'slide-track' && isAnyKeyDown(pressedKeys, SLIDE_KEYS)))}
           </div>}
 
-          {isMobileViewport && canShowLiveBuildLoupe && (
-            <button
-              type="button"
-              className="paper-button mobile-live-loupe-toggle"
-              aria-label={t('liveLoupe')}
-              title={t('liveLoupe')}
-              aria-pressed={mobileLiveLoupeOpen}
-              onClick={() => {
-                soundEngine.playUiPress();
-                setMobileLiveLoupeOpen((open) => !open);
-              }}
-            >
-              <ZoomIn size={14} aria-hidden="true" />
-              <span>3D</span>
-            </button>
-          )}
-          <div className={`paper-stage-bottom${isMobileViewport && canShowLiveBuildLoupe ? ' has-loupe-toggle' : ''}`}>
-            <div className="paper-micro-controls">
-              {!isMobileViewport && mode === 'build' && !isBuildComplete && (
-                <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
-                  onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>
+          {isMobileViewport ? (
+            <div className={`mobile-stage-top-right${loupe ? ' beside-manual-loupe' : ''}`}>
+              {cameraMoved && cameraDragged && (
+                <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
+                  <RotateCcw size={13} /> {t('resetViewShort')}
+                </button>
+              )}
+              {canShowLiveBuildLoupe && (
+                <button
+                  type="button"
+                  className="paper-button mobile-live-loupe-toggle"
+                  aria-label={t('closeup')}
+                  title={t('closeup')}
+                  aria-pressed={mobileLiveLoupeOpen}
+                  onClick={() => {
+                    soundEngine.playUiPress();
+                    setMobileLiveLoupeOpen((open) => !open);
+                  }}
+                >
+                  <ZoomIn size={14} aria-hidden="true" />
+                  <span>{t('closeup')}</span>
+                </button>
               )}
             </div>
-            <div className="paper-stage-trailing">
-              {cameraMoved && cameraDragged && <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
-                <RotateCcw size={13} /> {t('resetViewShort')}
-              </button>}
-              <span className="paper-stage-hint">{viewportMode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
+          ) : (
+            <div className="paper-stage-bottom">
+              <div className="paper-micro-controls">
+                {mode === 'build' && !isBuildComplete && (
+                  <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
+                    onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>
+                )}
+              </div>
+              <div className="paper-stage-trailing">
+                {cameraMoved && cameraDragged && <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
+                  <RotateCcw size={13} /> {t('resetViewShort')}
+                </button>}
+                <span className="paper-stage-hint">{viewportMode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
-        <div className="paper-sheet-slot">
-          <aside className="paper-dock" data-expanded={showMobileSheet} aria-label={t('assemblyManual')}>
+        {!isMobileBuildComplete && <div className="paper-sheet-slot">
+          <aside ref={dockRef} className="paper-dock" data-expanded={showMobileSheet} aria-label={t('assemblyManual')}>
             {isMobileViewport && (
               <MobileSheetHandle
                 expanded={showMobileSheet}
                 onChange={setMobileSheetExpanded}
                 controls={mobileSheetBodyId}
                 label={t('assemblyManual')}
+                sheetRef={dockRef}
+                getSnapHeights={() => ({
+                  collapsed: 68,
+                  expanded: Math.min(window.innerHeight * 0.62, window.innerHeight - 152),
+                })}
               >
                 <span className="mobile-sheet-summary">
                   <small>{sheetInfo.meta}</small>
                   <strong>{sheetInfo.title}</strong>
                 </span>
                 {sheetInfo.badge && (
-                  <span className="mobile-sheet-badge" data-tone={sheetInfo.tone}>{sheetInfo.badge}</span>
+                  <span className="mobile-sheet-meta-label" data-tone={sheetInfo.tone}>{sheetInfo.badge}</span>
                 )}
               </MobileSheetHandle>
             )}
@@ -1461,13 +1619,18 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             <div className="paper-dock-body" id={mobileSheetBodyId} key={mode}>
               {mode === 'guide' && guide && <>
                 <div className="paper-meta">
-                  <span>{t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })} {guide.estimatedMinutesLeft != null && assemble && <small>· {t('remaining', { count: guide.estimatedMinutesLeft })}</small>}</span>
+                  <span>
+                    {!isMobileViewport && t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })}
+                    {guide.estimatedMinutesLeft != null && assemble && (
+                      <small>{!isMobileViewport ? ' · ' : ''}{t('remaining', { count: guide.estimatedMinutesLeft })}</small>
+                    )}
+                  </span>
                   <div className="paper-segment">
                     <button aria-pressed={assemble} onClick={() => { if (!assemble) { setGuideDirection('assemble'); handleGuideStepChange(0); } }}>{t('assemble')}</button>
                     <button aria-pressed={!assemble} onClick={() => { if (assemble) { setGuideDirection('disassemble'); handleGuideStepChange(0); } }}>{t('disassemble')}</button>
                   </div>
                 </div>
-                <h1>{guideTitle}</h1>
+                {!isMobileViewport && <h1>{guideTitle}</h1>}
                 {distinct(guideDescription, guideTitle) && <p className="paper-description">{guideDescription}</p>}
                 {distinct(guideTip, guideTitle, guideDescription) && <p className="paper-caution"><CautionIcon size={16} /><span>{guideTip}</span></p>}
                 <section className="paper-block">
@@ -1501,17 +1664,16 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               </>}
 
               {mode === 'build' && <>
-                <div className="paper-meta"><span>{isBuildComplete ? t('finished') : t('stepOf', { step: builtTaskCount + 1, total: model.buildTasks.length })}</span>
-                  <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />{t('restart')}</button></div>
+                <div className="paper-meta">
+                  <span>{!isMobileViewport ? (isBuildComplete ? t('finished') : t('stepOf', { step: builtTaskCount + 1, total: model.buildTasks.length })) : ''}</span>
+                  <button className="paper-button" onClick={handleResetBuild}><RotateCcw size={13} />{t('restart')}</button>
+                </div>
                 {isBuildComplete ? <>
                   <span className="paper-check large"><Check size={24} /></span>
                   <h1>{t('congratulations', { series: model.meta.series })}</h1><p className="paper-description">{t('savedCompletion')}</p>
                 </> : <>
-                  <h1>{activeBuildTask?.label}</h1>{renderStatusBadge()}
-                  {isMobileViewport && <button type="button" className="paper-button mobile-build-hints"
-                    aria-pressed={buildShowHints} onClick={toggleBuildHints}>
-                    {t(buildShowHints ? 'hideGhost' : 'showGhost')}
-                  </button>}
+                  {!isMobileViewport && <h1>{activeBuildTask?.label}</h1>}
+                  {renderStatusBadge()}
                   {distinct(activeBuildTask?.sublabel, activeBuildTask?.label) && <p className="paper-description">{activeBuildTask?.sublabel}</p>}
                   {buildFeedback && <p className="paper-caution" role="status"><CircleAlert size={16} /><span>{t('misaligned')}</span></p>}
                 </>}
@@ -1530,7 +1692,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               {mode === 'inspect' && (selectedPart ? <>
                 <div className="paper-meta"><span>{t('partDetails')}</span><button className="paper-button icon" aria-label={t('closeDetails')} onClick={() => selectPart(null)}><X size={16} /></button></div>
                 <PartIcon kind={getIconForPartId(selectedPart.id, selectedPart.iconKind)} size={58} />
-                <h1>{selectedPart.name}</h1><p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
+                {!isMobileViewport && <h1>{selectedPart.name}</h1>}
+                <p className="paper-description">{[selectedPart.enName, selectedPart.ikeaCode].filter(Boolean).join(' · ')}</p>
                 <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{selectedPart.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{selectedPart.material}</dd></div></dl>
                 <div className="paper-two-notes">
                   {selectedPart.tip && <section><h2>{t('assemblyNotes')}</h2><p>{selectedPart.tip}</p></section>}
@@ -1543,7 +1706,33 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                     <button aria-pressed={inspectPanelTab === 'prep'} onClick={() => setInspectPanelTab('prep')}>{t('prepDrawer')}</button>
                   </div>
                 )}
-                {prep && inspectPanelTab === 'prep' ? <>
+                {prep && inspectPanelTab === 'prep' ? (isMobileViewport ? <>
+                  <div className="mobile-prep-facts">
+                    <span className="mobile-prep-fact"><Ruler size={13} aria-hidden="true" /><span>{prep.floorSpace}</span></span>
+                    <span className="mobile-prep-fact"><Users size={13} aria-hidden="true" /><span>{prep.people}</span></span>
+                    <span className="mobile-prep-fact">{t('checked', { current: checkedCount, total: prep.checklist.length })}</span>
+                  </div>
+                  <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
+                    <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={26} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
+                    <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
+                  </details>)}</div>
+                  <section className="paper-block">
+                    <h2>{t('parts')}</h2>
+                    <div className="paper-rules">{prep.checklist.map((item) => (
+                      <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
+                        <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
+                          onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
+                          <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={26} />
+                          {item.code && <span className="paper-letter">{item.code}</span>}
+                          <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
+                          <b>{item.qty}×</b>
+                          {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
+                        </button>
+                      </div>
+                    ))}</div>
+                  </section>
+                  {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
+                </> : <>
                   <div className="paper-meta">
                     <span>{prepTab === 'tools' ? t('preparation') : t('checked', { current: checkedCount, total: prep.checklist.length })}</span>
                     <div className="paper-segment">
@@ -1579,24 +1768,37 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                     </section>)}
                     {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
                   </>}
-                </> : <>
-                  <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
-                  <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
-                  <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
-                    <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
-                  <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
-                    <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
-                      onClick={() => selectPart(part.id)}>
-                      <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
-                      <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
-                      <ChevronRight size={14} />
-                    </button>
-                  ))}</div></section>
+                </>) : <>
+                  {isMobileViewport ? (
+                    <div className="mobile-inspect-intro">
+                      <p className="paper-description">{model.meta.tagline}</p>
+                      <div className="mobile-prep-facts">
+                        <span className="mobile-prep-fact">{model.meta.articleNumber}</span>
+                        <span className="mobile-prep-fact">{model.meta.materialSummary}</span>
+                      </div>
+                    </div>
+                  ) : <>
+                    <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
+                    <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
+                    <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
+                      <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
+                  </>}
+                  <section className="paper-block">
+                    {!isMobileViewport && <h2>{t('partIndex')}</h2>}
+                    <div className="paper-rules">{model.parts.map((part) => (
+                      <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
+                        onClick={() => selectPart(part.id)}>
+                        <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
+                        <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
+                        <ChevronRight size={14} />
+                      </button>
+                    ))}</div>
+                  </section>
                 </>}
               </>)}
             </div>
 
-            {(!isMobileViewport || mode === 'inspect') && <footer className="paper-dock-footer">
+            {!isMobileViewport && <footer className="paper-dock-footer">
               {mode === 'inspect' && (
                 <button type="button" className="paper-button primary grow" onClick={() => switchMode('guide')}>
                   <span>{t('nextStationGuide')}</span><ArrowRight size={16} />
@@ -1610,7 +1812,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               {mode === 'build' && buildControls}
             </footer>}
           </aside>
-        </div>
+        </div>}
         {isMobileViewport && <footer className="mobile-workbench-actions">
           {mode === 'build' ? buildControls : stageControls}
         </footer>}
