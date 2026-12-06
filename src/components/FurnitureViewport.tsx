@@ -335,6 +335,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const dragStartCamPos = new THREE.Vector3();
     const dragStartTarget = new THREE.Vector3();
     let userOrbiting = false;
+    let userMovedCamera = false;
     const onControlStart = () => {
       animStateRef.current.camLerpActive = false;
       userOrbiting = true;
@@ -348,6 +349,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         controls.target.distanceToSquared(dragStartTarget) > 1.6e-5
       ) {
         animStateRef.current.userInteractedShowcase = true;
+        userMovedCamera = true;
         notifyCameraMoved(true);
       }
     };
@@ -465,12 +467,33 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       });
     });
 
-    // Exploded-View Subtle Dashed Guide Lines
+    // Exploded-View Blueprint Tether Lines + Anchor Nodes
     const guideLinesGroup = new THREE.Group();
     assemblyPivot.add(guideLinesGroup);
     const guideLineMap = new Map<string, THREE.Line>();
-    const guideLineMat = new THREE.LineDashedMaterial({
-      color: 0xa7a196,
+    const panelLineMat = new THREE.LineDashedMaterial({
+      color: 0x2b6da8,
+      dashSize: 0.022,
+      gapSize: 0.013,
+      transparent: true,
+      opacity: 0,
+    });
+    const hardwareLineMat = new THREE.LineDashedMaterial({
+      color: 0x6e859c,
+      dashSize: 0.014,
+      gapSize: 0.012,
+      transparent: true,
+      opacity: 0,
+    });
+    const activeLineMat = new THREE.LineDashedMaterial({
+      color: 0x0058a3,
+      dashSize: 0.024,
+      gapSize: 0.010,
+      transparent: true,
+      opacity: 0.95,
+    });
+    const buildGuideLineMat = new THREE.LineDashedMaterial({
+      color: 0x2b6da8,
       dashSize: 0.014,
       gapSize: 0.01,
       transparent: true,
@@ -483,12 +506,29 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         new THREE.Vector3(...spec.assembledPos),
       ]);
       geo.setAttribute('lineDistance', new THREE.Float32BufferAttribute([0, 0], 1));
-      const line = new THREE.Line(geo, guideLineMat);
+      const line = new THREE.Line(geo, spec.category === 'hardware' ? hardwareLineMat : panelLineMat);
       line.frustumCulled = false;
       line.visible = false;
       guideLinesGroup.add(line);
       guideLineMap.set(spec.id, line);
     });
+
+    const maxAnchorPins = Math.max(1, currentModel.parts.length);
+    const originPinGeo = new THREE.SphereGeometry(0.0055, 12, 8);
+    const originPinMat = new THREE.MeshBasicMaterial({ color: 0xf0b90b });
+    const originPins = new THREE.InstancedMesh(originPinGeo, originPinMat, maxAnchorPins);
+    originPins.frustumCulled = false;
+    originPins.visible = false;
+    originPins.count = 0;
+    guideLinesGroup.add(originPins);
+
+    const partPinGeo = new THREE.SphereGeometry(0.004, 10, 6);
+    const partPinMat = new THREE.MeshBasicMaterial({ color: 0x0058a3 });
+    const partPins = new THREE.InstancedMesh(partPinGeo, partPinMat, maxAnchorPins);
+    partPins.frustumCulled = false;
+    partPins.visible = false;
+    partPins.count = 0;
+    guideLinesGroup.add(partPins);
 
     // Animated Low-Poly Workshop Tools (Allen Key, Wooden Mallet, IKEA-Blue Screwdriver)
     const allenKey = createAllenKeyObject();
@@ -637,6 +677,13 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const warmKey = new THREE.Color(0xfff9ee);
     const paperSky = new THREE.Color(0xffffff);
     const paperBounce = new THREE.Color(0xfff7ec);
+    let explodeVal = propsRef.current.explode ?? 0;
+    let explodeVel = 0;
+    let appliedExplodeCamScale = 1;
+    const pinMatrix = new THREE.Matrix4();
+    const pinQuat = new THREE.Quaternion();
+    const pinScale = new THREE.Vector3();
+    const pinPos = new THREE.Vector3();
 
     function aimPart(group: THREE.Group, rot: Vec3, spinAxis: PartSpec['screwAxis'], angle: number) {
       group.rotation.set(...rot);
@@ -645,9 +692,15 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       group.rotateOnWorldAxis(approachVec, angle);
     }
 
-    function updateGuideLine(id: string, start: Vec3, end: THREE.Vector3) {
+    function updateGuideLine(
+      id: string,
+      start: Vec3,
+      end: THREE.Vector3,
+      material: THREE.LineDashedMaterial,
+    ) {
       const line = guideLineMap.get(id);
       if (!line) return;
+      if (line.material !== material) line.material = material;
       line.visible = true;
       const pos = line.geometry.getAttribute('position');
       pos.setXYZ(0, ...start);
@@ -855,6 +908,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       }
 
       if ((mode !== 'build' && (stageChanged || cameraReset)) || buildCameraNeedsFocus) {
+        userMovedCamera = false;
+        appliedExplodeCamScale = 1;
         notifyCameraMoved(false);
         if (mode === 'unpack') {
           focusUnpackCamera();
@@ -896,6 +951,40 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       assemblyPivot.position.lerp(position, pivotBlend);
       assemblyPivot.quaternion.slerp(targetQuaternion, pivotBlend);
 
+      if (mode === 'inspect') {
+        const ex = p.explode ?? 0;
+        const explodeTarget = ex > 0
+          ? ex
+          : p.autoBreathExplode && !st.userInteractedShowcase
+            ? (1 - Math.cos(now * 0.00075)) * 0.11
+            : 0;
+        if (firstFrame) {
+          explodeVal = explodeTarget;
+          explodeVel = 0;
+        } else {
+          const dtSec = Math.min(0.033, elapsed / 1000);
+          if (dtSec > 0) {
+            const expanding = explodeTarget > explodeVal;
+            const stiffness = expanding ? 135 : 185;
+            const damping = expanding ? 15.5 : 22.5;
+            const acc = (explodeTarget - explodeVal) * stiffness - explodeVel * damping;
+            explodeVel += acc * dtSec;
+            explodeVal += explodeVel * dtSec;
+            if (explodeTarget === 0 && explodeVal < 0) {
+              explodeVal = 0;
+              if (explodeVel < 0) explodeVel = 0;
+            }
+            if (Math.abs(explodeTarget - explodeVal) < 0.0005 && Math.abs(explodeVel) < 0.0005) {
+              explodeVal = explodeTarget;
+              explodeVel = 0;
+            }
+          }
+        }
+      } else {
+        explodeVal = 0;
+        explodeVel = 0;
+      }
+
       if (st.camLerpActive) {
         camera.position.lerp(st.camGoalPos, 0.085);
         controls.target.lerp(st.camGoalTarget, 0.085);
@@ -904,6 +993,25 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           controls.target.distanceTo(st.camGoalTarget) < 0.004
         ) {
           st.camLerpActive = false;
+        }
+      } else if (
+        mode === 'inspect' &&
+        !userMovedCamera &&
+        !lastCameraMovedRef.current &&
+        !userOrbiting
+      ) {
+        const desiredCamScale = 1 + Math.min(1, Math.max(0, explodeVal)) * (showcaseMode ? 0.20 : 0.24);
+        if (Math.abs(desiredCamScale - appliedExplodeCamScale) > 0.0004) {
+          appliedExplodeCamScale += (desiredCamScale - appliedExplodeCamScale) * (firstFrame ? 1 : 0.1);
+          if (Math.abs(desiredCamScale - appliedExplodeCamScale) < 0.0004) {
+            appliedExplodeCamScale = desiredCamScale;
+          }
+          const baseCam = getResponsiveCamPos(initCamPos, container, initCamTarget, showcaseMode);
+          camera.position.set(
+            initCamTarget[0] + (baseCam[0] - initCamTarget[0]) * appliedExplodeCamScale,
+            initCamTarget[1] + (baseCam[1] - initCamTarget[1]) * appliedExplodeCamScale,
+            initCamTarget[2] + (baseCam[2] - initCamTarget[2]) * appliedExplodeCamScale,
+          );
         }
       }
 
@@ -978,31 +1086,47 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       guideLineMap.forEach((l) => {
         l.visible = false;
       });
+      originPins.visible = false;
+      partPins.visible = false;
 
       if (mode === 'inspect') {
-        const ex = p.explode ?? 0;
-        const effectiveExplode = ex > 0
-          ? ex
-          : p.autoBreathExplode && !st.userInteractedShowcase
-            ? (1 - Math.cos(now * 0.00075)) * 0.11
-            : 0;
-        const explodeGain = showcaseMode ? 1.15 : 1.72;
-        currentModel.parts.forEach((spec) => {
+        const effectiveExplode = explodeVal;
+        const explodeGain = showcaseMode ? 1.85 : 2.25;
+        const explodeLiftY = effectiveExplode > 0.01 ? effectiveExplode * 0.055 : 0;
+        const lineOpacityFactor = Math.min(1, Math.max(0, (effectiveExplode - 0.04) / 0.32));
+        panelLineMat.opacity = lineOpacityFactor * 0.66;
+        hardwareLineMat.opacity = lineOpacityFactor * 0.34;
+        const dotScale = Math.min(1, Math.max(0, (effectiveExplode - 0.04) / 0.2));
+        let pinIdx = 0;
+
+        currentModel.parts.forEach((spec, idx) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
           obj.group.visible = true;
 
           const isSelected = !showcaseMode && p.selectedPartId === spec.id;
+          const isHovered = st.hoveredPartId === spec.id;
+          const isHighlighted = !showcaseMode && highlightedIds.has(spec.id);
+          const isActive = isSelected || isHovered || isHighlighted;
           const popBoost = isSelected ? 0.18 : 0;
-          const effEx = effectiveExplode * explodeGain + popBoost;
+          const hardwareBoost = spec.category === 'hardware' ? 1.35 : 1;
+          const effEx = effectiveExplode * explodeGain * hardwareBoost + popBoost;
+          const hoverFloatY = effectiveExplode > 0.08
+            ? Math.sin(now * 0.0021 + idx * 1.17) * 0.0065 * Math.min(1, effectiveExplode)
+            : 0;
 
           const tx = spec.assembledPos[0] + spec.explodeOffset[0] * effEx;
-          const ty =
+          let ty =
             spec.assembledPos[1] +
             spec.explodeOffset[1] * effEx +
+            explodeLiftY +
+            hoverFloatY +
             (isSelected && Math.hypot(...spec.explodeOffset) < 0.05 ? 0.03 : 0);
+          if (effectiveExplode > 0.01) {
+            ty = Math.max(Math.min(spec.assembledPos[1], 0.012), ty);
+          }
           const tz = spec.assembledPos[2] + spec.explodeOffset[2] * effEx;
-          obj.group.position.lerp(position.set(tx, ty, tz), firstFrame ? 1 : 0.19);
+          obj.group.position.lerp(position.set(tx, ty, tz), firstFrame ? 1 : 0.28);
           targetQuaternion.setFromEuler(stageEuler.set(...spec.assembledRot));
           obj.group.quaternion.slerp(targetQuaternion, firstFrame ? 1 : 0.21);
 
@@ -1010,13 +1134,47 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             visualStyle: p.visualStyle,
             xray,
             selected: isSelected,
-            hovered: st.hoveredPartId === spec.id,
-            highlighted: !showcaseMode && highlightedIds.has(spec.id),
+            hovered: isHovered,
+            highlighted: isHighlighted,
             activeStep: false,
           });
 
-          if (effectiveExplode > 0.04) updateGuideLine(spec.id, spec.assembledPos, obj.group.position);
+          if (effectiveExplode > 0.04) {
+            const lineMat = isActive
+              ? activeLineMat
+              : spec.category === 'hardware'
+                ? hardwareLineMat
+                : panelLineMat;
+            updateGuideLine(spec.id, spec.assembledPos, obj.group.position, lineMat);
+
+            if (effectiveExplode > 0.05 && (spec.category !== 'hardware' || isActive)) {
+              const movedDist = Math.hypot(
+                obj.group.position.x - spec.assembledPos[0],
+                obj.group.position.y - spec.assembledPos[1],
+                obj.group.position.z - spec.assembledPos[2],
+              );
+              if (movedDist > 0.025) {
+                const s = isActive ? dotScale * 1.2 : dotScale;
+                pinScale.set(s, s, s);
+                pinPos.set(...spec.assembledPos);
+                pinMatrix.compose(pinPos, pinQuat, pinScale);
+                originPins.setMatrixAt(pinIdx, pinMatrix);
+                pinMatrix.compose(obj.group.position, pinQuat, pinScale);
+                partPins.setMatrixAt(pinIdx, pinMatrix);
+                pinIdx++;
+              }
+            }
+          }
         });
+
+        if (pinIdx > 0) {
+          originPins.count = pinIdx;
+          originPins.instanceMatrix.needsUpdate = true;
+          originPins.visible = true;
+          partPins.count = pinIdx;
+          partPins.instanceMatrix.needsUpdate = true;
+          partPins.visible = true;
+        }
       } else if (mode === 'unpack') {
         const { poses } = getUnpackLayout();
         for (const [id, obj] of partsMap) {
@@ -1221,7 +1379,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
               obj.group.position.lerp(targetPos, 0.34);
               obj.group.rotation.set(...rot);
 
-              updateGuideLine(spec.id, base, obj.group.position);
+              updateGuideLine(spec.id, base, obj.group.position, buildGuideLineMat);
             } else if (interaction === 'cam-lock') {
               // IKEA cam-lock seated near bore and twisting 180° with IKEA-blue Phillips screwdriver
               const seatScale = 0.22 * (1 - prog);
@@ -1362,6 +1520,10 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         }
       });
       geometries.forEach((geometry) => geometry.dispose());
+      materials.add(panelLineMat);
+      materials.add(hardwareLineMat);
+      materials.add(activeLineMat);
+      materials.add(buildGuideLineMat);
       materials.forEach((material) => material.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
