@@ -511,40 +511,38 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             </div>
           </div>
 
-          <div className="stage-console-right">
-            <div className="stage-fader-pod">
-              <ScaleSlider value={heroExplode} onChange={setHeroExplode} />
-              <button
-                type="button"
-                className={`paper-button${isHeroExploded ? ' primary' : ''}`}
-                onClick={() => {
-                  if (isHeroExploded) {
-                    soundEngine.playWoodSnap();
-                    setHeroExplode(0);
-                  } else {
-                    soundEngine.playItemDrop();
-                    setHeroExplode(1);
-                  }
-                }}
-              >
-                {isHeroExploded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                <span>{t(isHeroExploded ? 'catalogAssemble' : 'catalogExplode')}</span>
-              </button>
-            </div>
-
-            <div className="stage-action-group">
-              <button
-                type="button"
-                className="g-btn g-btn-blue g-btn-lg"
-                onClick={() => {
+          <div className="stage-fader-pod">
+            <ScaleSlider value={heroExplode} onChange={setHeroExplode} />
+            <button
+              type="button"
+              className={`paper-button${isHeroExploded ? ' primary' : ''}`}
+              onClick={() => {
+                if (isHeroExploded) {
                   soundEngine.playWoodSnap();
-                  onEnterWorkbench(featuredModel.meta.id, 'inspect');
-                }}
-              >
-                <span>{t('enterStudio')}</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
+                  setHeroExplode(0);
+                } else {
+                  soundEngine.playItemDrop();
+                  setHeroExplode(1);
+                }
+              }}
+            >
+              {isHeroExploded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <span>{t(isHeroExploded ? 'catalogAssemble' : 'catalogExplode')}</span>
+            </button>
+          </div>
+
+          <div className="stage-action-group">
+            <button
+              type="button"
+              className="g-btn g-btn-blue g-btn-lg"
+              onClick={() => {
+                soundEngine.playWoodSnap();
+                onEnterWorkbench(featuredModel.meta.id, 'inspect');
+              }}
+            >
+              <span>{t('enterStudio')}</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
           </div>
         </div>
       </main>

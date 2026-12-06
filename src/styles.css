@@ -579,6 +579,8 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .shelf-empty { display: grid; gap: 10px; justify-items: start; margin: 16px 2px; }
 .shelf-more-wrap { display: flex; justify-content: center; margin-top: 12px; }
 .game-stage-area {
+  container-type: inline-size;
+  container-name: catalog-stage;
   display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden;
   background: radial-gradient(ellipse 76% 68% at 50% 42%, #f7f4ec 0%, #ebe6da 65%, #e1dbcc 100%);
   border-color: #d6d0c2;
@@ -586,7 +588,7 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 }
 .game-stage-area[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
 .game-stage-canvas { position: relative; grid-row: 2; min-height: 0; }
-.game-stage-canvas .camera-reset { position: absolute; inset: auto 12px 10px auto; }
+.game-stage-canvas .camera-reset { position: absolute; inset: 6px 14px auto auto; }
 .stage-part-tag {
   position: absolute; inset: 7px auto auto 50%; transform: translateX(-50%);
   display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 7px; padding: 5px 9px;
@@ -596,16 +598,26 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .stage-part-tag span { color: var(--quiet); }
 .stage-hud-top { grid-row: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; }
 .stage-hud-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.stage-console { --quiet: #49463e; grid-row: 3; display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 0 18px 17px; }
-.stage-console-left, .stage-console-right { min-width: 0; }
-.stage-console-right { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+.stage-console {
+  --quiet: #49463e;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 14px 18px;
+  padding: 0 18px 18px;
+}
+.stage-console-left { min-width: 0; justify-self: start; }
+.stage-console > .stage-fader-pod { justify-self: center; }
+.stage-console > .stage-action-group { justify-self: end; }
 .stage-fader-pod {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   gap: 10px;
   flex-wrap: wrap;
   max-width: 100%;
-  padding: 4px 5px 4px 14px;
+  padding: 5px 6px 5px 15px;
   border: 1px solid var(--stage-outline);
   border-radius: 999px;
   background: rgba(252, 250, 244, .92);
@@ -614,6 +626,40 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   box-shadow: 0 8px 22px -14px rgba(34, 28, 18, .22), 0 1.5px 0 var(--stage-lip);
 }
 .stage-action-group { display: flex; gap: 5px; flex-wrap: wrap; }
+.stage-action-group .g-btn-lg {
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 13.5px;
+  font-weight: 750;
+  gap: 8px;
+  white-space: nowrap;
+}
+@container catalog-stage (max-width: 880px) {
+  .stage-console {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 0 14px 14px;
+  }
+  .stage-console-left { grid-column: 1 / -1; }
+  .stage-console > .stage-fader-pod { justify-self: start; }
+  .stage-console > .stage-action-group { justify-self: end; }
+}
+@container catalog-stage (max-width: 560px) {
+  .stage-console {
+    grid-template-columns: 1fr;
+    padding: 0 13px 13px;
+  }
+  .stage-console > .stage-fader-pod {
+    justify-self: stretch;
+    justify-content: space-between;
+    border-radius: 22px;
+    padding: 5px 6px 5px 12px;
+    gap: 8px;
+  }
+  .stage-console > .stage-action-group { justify-self: stretch; }
+  .stage-action-group .g-btn { width: 100%; }
+}
 .plaque-top-row, .plaque-title-row, .plaque-specs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .plaque-title-row { margin: 4px 0; }
 .plaque-series { font-size: clamp(27px,4vw,49px); line-height: 1; letter-spacing: -.06em; font-weight: 820; }
@@ -662,9 +708,6 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   .game-home-shell { height: auto; grid-template-columns: minmax(0,1fr); }
   .game-stage-area { min-height: min(75dvh, 620px); }
   .game-shelf { order: 2; min-height: 300px; max-height: 66dvh; }
-  .stage-console { padding-inline: 13px; align-items: flex-start; }
-  .stage-console-right { align-items: flex-start; }
-  .stage-fader-pod { border-radius: 20px; padding: 5px 6px 5px 12px; gap: 8px; }
 }
 @media (max-width: 780px), (pointer: coarse) {
   .paper-stage[data-mode="build"] > .build-kbd-strip { display: none; }
