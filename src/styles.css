@@ -575,8 +575,24 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .game-search-well input { width: 100%; border: 0; background: transparent; color: var(--ink); outline: 0; font-size: 12px; }
 .game-search-well:focus-within { border-color: var(--blue); }
 .game-search-clear { border: 0; background: transparent; display: grid; place-items: center; padding: 0; }
-.shelf-tabs-well { flex: none; display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: visible; overscroll-behavior-x: contain; scrollbar-width: none; gap: 4px; padding: 2px 12px 10px; border-bottom: 1px solid var(--line); }
+.shelf-tabs-rail { position: relative; flex: none; border-bottom: 1px solid var(--line); }
+.shelf-tabs-well { flex: none; display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: visible; overscroll-behavior-x: contain; scrollbar-width: none; gap: 4px; padding: 2px 12px 10px; }
 .shelf-tabs-well::-webkit-scrollbar { display: none; }
+.shelf-tabs-fade {
+  position: absolute; top: 0; bottom: 0; width: 36px; z-index: 2;
+  display: flex; align-items: center; padding-bottom: 8px; pointer-events: none;
+}
+.shelf-tabs-fade.left { left: 0; justify-content: flex-start; padding-left: 6px; background: linear-gradient(to right, var(--paper) 58%, rgba(250, 248, 243, 0)); }
+.shelf-tabs-fade.right { right: 0; justify-content: flex-end; padding-right: 6px; background: linear-gradient(to left, var(--paper) 58%, rgba(250, 248, 243, 0)); }
+.shelf-tabs-arrow {
+  pointer-events: auto; width: 22px; height: 22px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--paper-card); color: var(--ink);
+  display: grid; place-items: center; padding: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  transition: background 140ms ease, border-color 140ms ease, transform 110ms ease;
+}
+.shelf-tabs-arrow:hover { background: var(--paper-trough); border-color: #bdb5a4; }
+.shelf-tabs-arrow:active { transform: scale(0.92); }
 .shelf-tab {
   flex: none; min-height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--paper-card); color: var(--quiet); font-size: 11.5px; font-weight: 650; white-space: nowrap;
@@ -1347,6 +1363,8 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
     border-color: var(--stage-outline);
     box-shadow: 0 1.5px 0 var(--stage-lip);
   }
+  .shelf-tabs-rail { border-bottom: 0; }
+  .shelf-tabs-fade { display: none; }
   .shelf-tabs-well {
     flex: none;
     flex-wrap: nowrap;

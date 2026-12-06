@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Dices,
   Maximize2,
   Minimize2,
@@ -285,6 +287,40 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
     soundEngine.playUiPress();
   };
 
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabsOverflow, setTabsOverflow] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const sync = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setTabsOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    sync();
+    el.addEventListener('scroll', sync, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', sync);
+      ro?.disconnect();
+    };
+  }, [locale, shelfOpen, isMobileViewport]);
+
+  const scrollTabsBy = (delta: number) => {
+    tabsRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const handleTabsWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = tabsRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 2) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  };
+
 
   return (
     <div data-shelf-expanded={mobileShelfExpanded} className={`game-home-shell ${shelfOpen || isMobileViewport ? 'shelf-open' : 'shelf-closed'}`}>
@@ -409,22 +445,57 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
           </button>
         </div>
 
-        {/* Clean 7-Category Recessed Tabs */}
-        <div className="shelf-tabs-well" role="group" aria-label={t('categories')}>
-          {FILTER_TABS.map((tab) => {
-            const active = activeFilter === tab;
-            return (
+        {/* Single-Row Category Tabs with Auto Edge Fade & Wheel Scroll */}
+        <div className="shelf-tabs-rail">
+          {tabsOverflow.left && (
+            <div className="shelf-tabs-fade left">
               <button
-                key={tab}
                 type="button"
-                aria-pressed={active}
-                className={`shelf-tab ${active ? 'active' : ''}`}
-                onClick={() => handleFilterChange(tab)}
+                className="shelf-tabs-arrow"
+                aria-label="Scroll categories left"
+                onClick={() => scrollTabsBy(-140)}
               >
-                <span>{tab === 'all' ? t('all') : localizeCategoryShort(tab, locale)}</span>
+                <ChevronLeft size={13} />
               </button>
-            );
-          })}
+            </div>
+          )}
+          <div
+            ref={tabsRef}
+            className="shelf-tabs-well"
+            role="group"
+            aria-label={t('categories')}
+            onWheel={handleTabsWheel}
+          >
+            {FILTER_TABS.map((tab) => {
+              const active = activeFilter === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={active}
+                  className={`shelf-tab ${active ? 'active' : ''}`}
+                  onClick={(e) => {
+                    handleFilterChange(tab);
+                    e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                  }}
+                >
+                  <span>{tab === 'all' ? t('all') : localizeCategoryShort(tab, locale)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {tabsOverflow.right && (
+            <div className="shelf-tabs-fade right">
+              <button
+                type="button"
+                className="shelf-tabs-arrow"
+                aria-label="Scroll categories right"
+                onClick={() => scrollTabsBy(140)}
+              >
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Bounded Scrollable Unified 3D Miniature Grid */}
