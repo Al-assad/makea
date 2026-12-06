@@ -38,6 +38,7 @@ export interface FurnitureViewportProps {
   xray?: boolean;
   explode?: number; // 0..1
   autoBreathExplode?: boolean;
+  showcasePeekExplode?: boolean;
   selectedPartId?: string | null;
   highlightedPartIds?: string[];
   onSelectPart?: (partId: string | null) => void;
@@ -608,17 +609,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const stageEuler = new THREE.Euler();
     const worldPosition = new THREE.Vector3();
     const cameraPosition = new THREE.Vector3();
-    const taskBox = new THREE.Box3();
-    const meshBox = new THREE.Box3();
-    const sphere = new THREE.Sphere();
-    const primaryWorldPos = new THREE.Vector3();
     const viewDir = new THREE.Vector3();
-    const baseRotation = new THREE.Quaternion();
-    const stageMatrix = new THREE.Matrix4();
-    const partMatrix = new THREE.Matrix4();
-    const inversePart = new THREE.Matrix4();
-    const meshMatrix = new THREE.Matrix4();
-    const unitScale = new THREE.Vector3(1, 1, 1);
     const loupeCamera = new THREE.PerspectiveCamera(28, 1, 0.02, 12);
     const liveAnchor = new THREE.Vector3();
     const loupeCanvas = loupeCanvasRef.current;
@@ -634,10 +625,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     let lastGuideIndex: number | undefined;
     let lastDirection: GuideDirection | undefined;
     let lastTaskIndex: number | null | undefined;
-    let lastBuildZoom: BuildCameraZoomMode | undefined;
+    let lastBuildStageIndex: number | undefined;
     let lastCameraCommand: number | undefined;
     let lastReplay: number | undefined;
     let lastCameraReset: number | undefined;
+    let peekCancelled = false;
     let lastHighlighted: string[] | undefined;
     let highlightedIds = new Set<string>();
     let lastBuilt: string[] | undefined;
@@ -710,69 +702,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     }
 
     function focusBuildCamera(
-      task: BuildTask | undefined, stage: StepSpec | undefined, cameraStep: StepSpec | undefined,
-      zoom: BuildCameraZoomMode, macro: boolean,
+      task: BuildTask | undefined, cameraStep: StepSpec | undefined,
     ) {
-      const base = cameraStep?.cameraPos ?? initCamPos;
-      const aim = cameraStep?.cameraTarget ?? initCamTarget;
-      if (!task || zoom === 'overview') {
-        focusCamera(base, aim);
-        return;
-      }
-
-      furnitureRoot.updateWorldMatrix(true, false);
-      baseRotation.setFromEuler(stageEuler.set(...(stage?.stagePose?.rot ?? zero)));
-      stageMatrix.compose(position.set(...(stage?.stagePose?.pos ?? zero)), baseRotation, unitScale)
-        .premultiply(furnitureRoot.matrixWorld);
-      taskBox.makeEmpty();
-      let hasPrimary = false;
-      for (const id of task.partIds) {
-        const spec = partMap[id];
-        const obj = partsMap.get(id);
-        if (!spec || !obj) continue;
-        const override = stage?.partOverrides?.[id];
-        baseRotation.setFromEuler(stageEuler.set(...(override?.rot ?? spec.assembledRot)));
-        partMatrix.compose(position.set(...(override?.pos ?? spec.assembledPos)), baseRotation, obj.group.scale)
-          .premultiply(stageMatrix);
-        if (id === task.primaryPartId) {
-          primaryWorldPos.setFromMatrixPosition(partMatrix);
-          hasPrimary = true;
-        }
-        obj.group.updateWorldMatrix(true, true);
-        inversePart.copy(obj.group.matrixWorld).invert();
-        for (const mesh of obj.meshes) {
-          const geometry = mesh.geometry;
-          if (!geometry.boundingBox) geometry.computeBoundingBox();
-          if (!geometry.boundingBox) continue;
-          meshMatrix.multiplyMatrices(inversePart, mesh.matrixWorld).premultiply(partMatrix);
-          taskBox.union(meshBox.copy(geometry.boundingBox).applyMatrix4(meshMatrix));
-        }
-      }
-      if (taskBox.isEmpty()) {
-        focusCamera(base, aim);
-        return;
-      }
-
-      taskBox.getBoundingSphere(sphere);
-      viewDir.set(...base).sub(position.set(...aim));
-      const stepDistance = viewDir.length();
-      if (stepDistance > 0) viewDir.divideScalar(stepDistance);
-      else viewDir.set(0, 0, 1);
-      const state = animStateRef.current;
-      let distance: number;
-      if (zoom === 'macro' || macro) {
-        state.camGoalTarget.copy(hasPrimary ? primaryWorldPos : sphere.center).lerp(sphere.center, 0.25);
-        viewDir.y = Math.max(viewDir.y, 0.15);
-        viewDir.normalize();
-        distance = THREE.MathUtils.clamp(sphere.radius * 2.5 + 0.34, 0.48, 1.18);
-      } else {
-        state.camGoalTarget.copy(sphere.center).lerp(position, 0.35);
-        distance = Math.max(0.95, Math.min(stepDistance * 0.92, sphere.radius * 3.1 + 0.45));
-      }
-      state.camGoalPos.copy(state.camGoalTarget).addScaledVector(viewDir, distance);
-      state.camGoalPos.y = Math.max(0.08, state.camGoalPos.y);
-      controls.maxDistance = Math.max(6.5, distance * 1.2);
-      state.camLerpActive = true;
+      const base = task ? (cameraStep?.cameraPos ?? initCamPos) : initCamPos;
+      const aim = task ? (cameraStep?.cameraTarget ?? initCamTarget) : initCamTarget;
+      focusCamera(base, aim);
     }
 
     function moveBuildCamera(kind: BuildCameraCommand['kind']) {
@@ -812,9 +746,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       primary.getWorldPosition(liveAnchor);
       viewDir.copy(camera.position).sub(controls.target).normalize();
-      viewDir.y = Math.max(0.13, viewDir.y);
+      viewDir.y = Math.max(0.16, viewDir.y);
       viewDir.normalize();
-      loupeCamera.position.copy(liveAnchor).addScaledVector(viewDir, 0.25);
+      loupeCamera.position.copy(liveAnchor).addScaledVector(viewDir, 0.27);
       loupeCamera.position.y = Math.max(0.08, loupeCamera.position.y);
       loupeCamera.lookAt(liveAnchor);
 
@@ -892,7 +826,6 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       const activeTask = mode === 'build' && taskIndex !== null ? currentModel.buildTasks[taskIndex] : undefined;
       const primaryPart = activeTask ? partMap[activeTask.primaryPartId] : undefined;
       const macro = isMacroInteraction(activeTask?.interaction ?? (primaryPart?.screwAxis ? 'screw' : undefined));
-      const buildZoom = p.buildCameraZoomMode ?? 'auto';
       const buildCommand = p.buildCameraCommand;
       const stageIndex = mode === 'guide' ? guideIndex : activeTask?.guideStepIndex;
       const stage = stageIndex !== undefined ? currentModel.steps[stageIndex] : undefined;
@@ -903,6 +836,12 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         || p.guideDirection !== lastDirection || p.guideReplayToken !== lastReplay;
       const cameraReset = (p.resetCameraToken ?? 0) > 0 && p.resetCameraToken !== lastCameraReset;
       const stageChanged = modeChanged || (mode === 'guide' && activeGuideChanged) || (mode === 'build' && taskIndex !== lastTaskIndex);
+      const buildCameraNeedsFocus = mode === 'build' && (
+        modeChanged ||
+        cameraReset ||
+        stageIndex !== lastBuildStageIndex ||
+        (taskIndex === null && lastTaskIndex !== null)
+      );
       const elapsed = lastFrameTime === undefined ? 0 : Math.min(50, Math.max(0, now - lastFrameTime));
       lastFrameTime = now;
 
@@ -917,7 +856,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         else if (!p.guidePaused) guideAnimElapsedRef.current += elapsed * (p.guideSlowMotion ? 0.38 : 1);
       }
 
-      if (stageChanged || cameraReset || (mode === 'build' && buildZoom !== lastBuildZoom)) {
+      if ((mode !== 'build' && (stageChanged || cameraReset)) || buildCameraNeedsFocus) {
         notifyCameraMoved(false);
         if (mode === 'unpack') {
           focusUnpackCamera();
@@ -925,7 +864,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           controls.maxDistance = 6.5;
           const taskStep = activeTask && currentModel.steps[partMap[activeTask.primaryPartId]?.stepIndex];
           const cameraStep = stage ?? taskStep;
-          if (mode === 'build') focusBuildCamera(activeTask, stage, cameraStep, buildZoom, macro);
+          if (mode === 'build') focusBuildCamera(activeTask, cameraStep);
           else if (cameraStep) focusCamera(cameraStep.cameraPos, cameraStep.cameraTarget);
           else if (lastMode !== undefined || cameraReset) focusCamera(initCamPos, showcaseMode ? currentModel.meta.heroCameraTarget : initCamTarget);
         }
@@ -935,7 +874,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         moveBuildCamera(buildCommand.kind);
         lastCameraCommand = buildCommand.token;
       }
-      lastBuildZoom = buildZoom;
+      lastBuildStageIndex = mode === 'build' ? stageIndex : undefined;
       lastMode = mode;
       lastGuideIndex = guideIndex;
       lastDirection = p.guideDirection;
@@ -972,7 +911,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       // Gentle ambient turntable spin in Home showcase until user touches it
       if (showcaseMode && !st.userInteractedShowcase) {
-        furnitureRoot.rotation.y = Math.sin(now * 0.00042) * 0.44;
+        const spinElapsed = spawnDropStart > 0 ? Math.max(0, (now - spawnDropStart) / 1000 - (p.showcasePeekExplode ? 1.48 : 0)) : now / 1000;
+        const spinRamp = p.showcasePeekExplode ? Math.min(1, spinElapsed / 0.8) : 1;
+        furnitureRoot.rotation.y = Math.sin(spinElapsed * 0.42) * 0.44 * spinRamp;
         studioMarks.rotation.y = furnitureRoot.rotation.y;
       }
 
@@ -1034,26 +975,46 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (mode === 'inspect') {
         const ex = p.explode ?? 0;
-        const effectiveExplode = p.autoBreathExplode && !st.userInteractedShowcase && ex === 0
-          ? (1 - Math.cos(now * 0.00075)) * 0.11
-          : ex;
+        if (ex > 0.001 || st.userInteractedShowcase) peekCancelled = true;
+        let peekExplode = 0;
+        if (showcaseMode && p.showcasePeekExplode && !peekCancelled && spawnDropStart > 0) {
+          const dt = (now - spawnDropStart) / 1000;
+          if (dt > 0.24 && dt < 0.84) {
+            peekExplode = easeOutCubic((dt - 0.24) / 0.60) * 0.56;
+          } else if (dt >= 0.84 && dt < 1.02) {
+            peekExplode = 0.56;
+          } else if (dt >= 1.02 && dt < 1.50) {
+            const u = (dt - 1.02) / 0.48;
+            const smooth = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+            peekExplode = (1 - smooth) * 0.56;
+          }
+        }
+        const effectiveExplode = ex > 0
+          ? ex
+          : peekExplode > 0
+            ? peekExplode
+            : p.autoBreathExplode && !st.userInteractedShowcase
+              ? (1 - Math.cos(now * 0.00075)) * 0.11
+              : 0;
+        const explodeGain = showcaseMode ? 1.15 : 1.72;
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
           obj.group.visible = true;
 
           const isSelected = !showcaseMode && p.selectedPartId === spec.id;
-          const popBoost = isSelected ? 0.14 : 0;
-          const effEx = effectiveExplode + popBoost;
+          const popBoost = isSelected ? 0.18 : 0;
+          const effEx = effectiveExplode * explodeGain + popBoost;
 
           const tx = spec.assembledPos[0] + spec.explodeOffset[0] * effEx;
           const ty =
             spec.assembledPos[1] +
             spec.explodeOffset[1] * effEx +
-            (isSelected && Math.hypot(...spec.explodeOffset) < 0.05 ? 0.025 : 0);
+            (isSelected && Math.hypot(...spec.explodeOffset) < 0.05 ? 0.03 : 0);
           const tz = spec.assembledPos[2] + spec.explodeOffset[2] * effEx;
-          obj.group.position.lerp(position.set(tx, ty, tz), 0.18);
-          obj.group.rotation.set(...spec.assembledRot);
+          obj.group.position.lerp(position.set(tx, ty, tz), firstFrame ? 1 : 0.19);
+          targetQuaternion.setFromEuler(stageEuler.set(...spec.assembledRot));
+          obj.group.quaternion.slerp(targetQuaternion, firstFrame ? 1 : 0.21);
 
           stylePartObject(obj, {
             visualStyle: p.visualStyle,
@@ -1064,7 +1025,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             activeStep: false,
           });
 
-          if (ex > 0.04) updateGuideLine(spec.id, spec.assembledPos, obj.group.position);
+          if (effectiveExplode > 0.04) updateGuideLine(spec.id, spec.assembledPos, obj.group.position);
         });
       } else if (mode === 'unpack') {
         const { poses } = getUnpackLayout();

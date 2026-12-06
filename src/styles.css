@@ -186,9 +186,9 @@ small { font-size: 12px; color: var(--quiet); }
   border: 1.5px solid var(--ink); pointer-events: none;
 }
 .paper-stage {
-  --loupe-size: 168px;
-  --loupe-top: 14px;
-  --loupe-right: 14px;
+  --loupe-size: 232px;
+  --loupe-top: 16px;
+  --loupe-right: 16px;
 }
 .live-loupe-canvas, .viewport-canvas .live-loupe-canvas, .live-loupe-badge {
   position: absolute;
@@ -254,13 +254,83 @@ small { font-size: 12px; color: var(--quiet); }
 }
 .paper-micro-controls { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; align-items: center; }
 .paper-micro-controls .paper-button { min-height: 30px; padding: 4px 10px; }
-.paper-micro-controls .guide-auto-btn.primary {
+.paper-micro-controls .guide-auto-btn.primary,
+.stage-center-dock .guide-auto-btn.primary {
   background: var(--blue);
   border-color: #004480;
   color: var(--paper-card);
   box-shadow: 0 1.5px 0 #003a6e;
 }
-.paper-micro-controls .guide-auto-btn.primary:hover { background: #0065ba; }
+.paper-micro-controls .guide-auto-btn.primary:hover,
+.stage-center-dock .guide-auto-btn.primary:hover { background: #0065ba; }
+.stage-center-dock {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 28px);
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--stage-outline);
+  border-radius: 999px;
+  background: rgba(252, 250, 244, .92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px -14px rgba(34, 28, 18, .26), 0 1.5px 0 var(--stage-lip);
+}
+.stage-center-dock .paper-button {
+  min-height: 30px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.stage-center-dock .paper-button.icon {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+.inspect-dock .caliper input {
+  width: clamp(112px, 15vw, 192px);
+}
+.guide-theater-bar {
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px 7px;
+  border-radius: 20px;
+}
+.guide-step-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 100%;
+}
+.guide-step-dots button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #cdc6b5;
+  transition: width 160ms ease, background 140ms ease;
+}
+.guide-step-dots button:hover { background: #938c7e; }
+.guide-step-dots button[aria-current="step"] {
+  width: 22px;
+  background: var(--blue);
+}
+.guide-theater-controls {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.guide-theater-controls .guide-auto-btn {
+  padding-inline: 14px;
+}
 .paper-stage-trailing { display: grid; justify-items: end; gap: 5px; text-align: end; }
 .paper-stage-hint { color: var(--quiet); font-size: 12px; }
 .paper-button.camera-reset { min-height: 30px; padding: 4px 9px; pointer-events: auto; white-space: nowrap; box-shadow: none; }
@@ -269,22 +339,22 @@ small { font-size: 12px; color: var(--quiet); }
   z-index: 2;
   left: 50%;
   right: auto;
-  bottom: 76px;
+  bottom: 16px;
   transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   width: max-content;
   max-width: calc(100% - 24px);
-  padding: 4px 6px;
+  padding: 5px 8px;
   border: 1px solid var(--stage-outline);
-  border-radius: 16px;
-  background: rgba(252, 250, 244, .88);
+  border-radius: 999px;
+  background: rgba(252, 250, 244, .92);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgba(45, 38, 24, .07);
+  box-shadow: 0 8px 22px -12px rgba(45, 38, 24, .2), 0 1.5px 0 var(--stage-lip);
   pointer-events: none;
 }
 .build-kbd-strip .build-kbd-chip {
@@ -538,12 +608,16 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .plaque-done-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
 .plaque-done-tag svg { background: var(--yellow); border-radius: 50%; padding: 1px; }
 
+@media (max-width: 1220px) {
+  .paper-stage:is([data-mode="inspect"], [data-mode="guide"]) .paper-stage-hint { display: none; }
+}
 @media (max-width: 1060px) {
   .paper-topbar { height: 81px; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding-top: 5px; }
   .paper-modes { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
   .paper-layout { height: calc(100dvh - 81px); grid-template-columns: minmax(0,1fr) 348px; }
   .paper-dock-body { padding: 18px; }
-  .paper-stage { --loupe-size: 132px; --loupe-top: 10px; --loupe-right: 9px; }
+  .paper-stage { --loupe-size: 176px; --loupe-top: 10px; --loupe-right: 9px; }
+  .paper-stage[data-mode="build"] > .build-kbd-strip { bottom: 54px; }
   .manual-loupe { width: 132px; top: 10px; right: 9px; }
 }
 @media (max-width: 780px) {
@@ -553,9 +627,20 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   .paper-toolbar { gap: 4px; }
   .paper-toolbar .icon { width: 29px; min-height: 29px; }
   .paper-layout { height: auto; grid-template-columns: 1fr; padding-top: 6px; }
-  .paper-stage { height: clamp(335px, 54vh, 560px); }
+  .paper-stage { height: clamp(335px, 54vh, 560px); --loupe-size: 132px; }
   .paper-stage.has-loupe:has(.manual-loupe) .paper-viewport { right: 0; top: 92px; bottom: 29px; }
-  .paper-stage[data-mode="inspect"] .paper-viewport { top: 12px; bottom: 44px; }
+  .paper-stage[data-mode="inspect"] .paper-viewport { top: 8px; bottom: 72px; }
+  .paper-stage[data-mode="guide"] .paper-viewport { top: 8px; bottom: 78px; }
+  .inspect-dock {
+    bottom: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+    padding: 7px 10px;
+  }
+  .inspect-dock .caliper input { width: clamp(90px, 32vw, 150px); }
+  .guide-theater-bar { bottom: 10px; padding: 7px 10px 6px; }
+  .paper-stage:is([data-mode="inspect"], [data-mode="guide"]) .paper-stage-bottom { bottom: auto; top: 10px; justify-content: flex-end; }
   .manual-loupe { width: 107px; right: 11px; }
   .paper-dock { min-height: 350px; overflow: clip; }
   .paper-dock-body { overflow: visible; scrollbar-gutter: auto; }

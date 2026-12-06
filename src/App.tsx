@@ -123,7 +123,7 @@ export function App() {
   const backToLanding = useCallback(() => navigate('#/'), [navigate]);
   const enterWorkbench = useCallback((modelId: string, mode: AppMode) => {
     const model = getFurnitureModelById(modelId, IKEA_CATALOG) ?? FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID];
-    const validMode = mode === 'unpack' && !model.prepGuide ? 'inspect' : mode;
+    const validMode = mode === 'unpack' ? 'inspect' : mode;
     navigate(`#/studio/${model.meta.id}/${validMode}`);
   }, [navigate]);
 
@@ -180,7 +180,7 @@ export function App() {
         completedCount={completedIds.length}
         totalCount={IKEA_CATALOG.length}
         onEnterCatalog={enterCatalog}
-        onTryBilly={() => enterWorkbench('billy', 'unpack')}
+        onTryBilly={() => enterWorkbench('billy', 'build')}
         onEnterModel={enterWorkbench}
       />
     );

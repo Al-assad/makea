@@ -1,16 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Dices,
-  Hammer,
-  Layers,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
   Search,
   Volume2,
   VolumeX,
-  Wrench,
   X,
 } from 'lucide-react';
 import { FurnitureViewport } from './FurnitureViewport';
@@ -426,6 +424,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             variant="showcase"
             {...viewportProps}
             explode={heroExplode}
+            showcasePeekExplode
             resetCameraToken={resetCamToken}
             onCameraMoved={(moved) => {
               setCameraMoved(moved);
@@ -521,36 +520,11 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
                 className="g-btn g-btn-blue g-btn-lg"
                 onClick={() => {
                   soundEngine.playWoodSnap();
-                  onEnterWorkbench(featuredModel.meta.id, featuredModel.prepGuide ? 'unpack' : 'build');
-                }}
-              >
-                <Hammer size={16} />
-                <span>{t(featuredModel.prepGuide ? 'mode.unpack' : 'mode.build')}</span>
-              </button>
-
-              <button
-                type="button"
-                className="g-btn g-btn-lg"
-                onClick={() => {
-                  soundEngine.playUiPress();
-                  onEnterWorkbench(featuredModel.meta.id, 'guide');
-                }}
-              >
-                <Wrench size={15} />
-                <span>{t('mode.guide')}</span>
-              </button>
-
-              {featuredModel.prepGuide && <button type="button" className="g-btn g-btn-lg" onClick={() => onEnterWorkbench(featuredModel.meta.id, 'build')}>{t('mode.build')}</button>}
-              <button
-                type="button"
-                className="g-btn g-btn-lg"
-                onClick={() => {
-                  soundEngine.playUiPress();
                   onEnterWorkbench(featuredModel.meta.id, 'inspect');
                 }}
               >
-                <Layers size={15} />
-                <span>{t('mode.inspect')}</span>
+                <span>{t('enterStudio')}</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

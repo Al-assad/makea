@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -9,12 +10,13 @@ import {
   Ruler,
   Pause,
   Play,
-  ChevronLeft,
   ChevronRight,
   Disc,
-  Focus,
   Hammer,
   Hand,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
   MousePointerClick,
   RotateCcw,
   RotateCw,
@@ -37,7 +39,6 @@ import type {
   ProjectedStageOverlay,
   ViewMode,
   BuildCameraCommand,
-  BuildCameraZoomMode,
   BuildInteractionKind,
   BuildTask,
   FurnitureModelDefinition,
@@ -215,7 +216,10 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     [model],
   );
 
-  const [mode, setMode] = useState<AppMode>(initialMode);
+  const normalizedInitialMode: AppMode = initialMode === 'unpack' ? 'inspect' : initialMode;
+  const [mode, setMode] = useState<AppMode>(normalizedInitialMode);
+  const [inspectFlat, setInspectFlat] = useState(initialMode === 'unpack');
+  const [inspectPanelTab, setInspectPanelTab] = useState<'overview' | 'prep'>(initialMode === 'unpack' ? 'prep' : 'overview');
   const [cameraMoved, setCameraMoved] = useState(false);
   const [cameraDragged, setCameraDragged] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -268,7 +272,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   };
 
   useEffect(() => {
-    setMode(initialMode);
+    if (initialMode === 'unpack') {
+      setMode('inspect');
+      setInspectFlat(true);
+      setInspectPanelTab('prep');
+    } else {
+      setMode(initialMode);
+    }
   }, [initialMode]);
 
   // Inspect state
@@ -292,7 +302,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [buildFeedback, setBuildFeedback] = useState(false);
   const [buildSnapToken, setBuildSnapToken] = useState(0);
   const [buildShakeToken, setBuildShakeToken] = useState(0);
-  const [buildCameraZoomMode, setBuildCameraZoomMode] = useState<BuildCameraZoomMode>('auto');
   const [buildCameraCommand, setBuildCameraCommand] = useState<BuildCameraCommand | null>(null);
   const cameraCommandToken = useRef(0);
   const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -357,6 +366,8 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   useEffect(() => {
     resetInteractionMotion();
     setExplode(0);
+    setInspectFlat(false);
+    setInspectPanelTab('overview');
     setCameraMoved(false);
     setCameraDragged(false);
     setSelectedPartId(null);
@@ -425,7 +436,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const canRotateBuildPart = activeInteraction === 'snap' && !!activeBuildTask?.needsAlignment;
 
   useEffect(() => {
-    setBuildCameraZoomMode('auto');
     setBuildCameraCommand(null);
   }, [builtTaskCount, model.meta.id, mode]);
 
@@ -712,7 +722,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     resetInteractionMotion();
     committedTaskCount.current = 0;
     setBuiltTaskCount(0);
-    setBuildCameraZoomMode('auto');
     setBuildCameraCommand(null);
     const first = model.buildTasks[0];
     setBuildRotationOffset(first ? (partMap[first.primaryPartId]?.buildRotationSteps ?? 0) : 0);
@@ -732,13 +741,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     soundEngine.playWobbleCreak();
   }, []);
 
-  const effectiveBuildZoom = buildCameraZoomMode === 'auto'
-    ? (isLiveBuildLoupeActive ? 'macro' : 'overview') : buildCameraZoomMode;
-  const nextBuildZoom = effectiveBuildZoom === 'macro' ? 'overview' : 'macro';
-  const toggleBuildFocus = useCallback(() => {
-    setBuildCameraZoomMode(nextBuildZoom);
-    soundEngine.playUiPress();
-  }, [nextBuildZoom]);
   const toggleBuildHints = useCallback(() => {
     setBuildShowHints((show) => !show);
     soundEngine.playUiPress();
@@ -793,7 +795,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         (event.key === '+' || event.key === '=' ? 'zoom-in' : event.key === '-' ? 'zoom-out' : undefined);
       const canAct = !isBuildComplete && !!activeBuildTask;
       if (primary && control && !control.hasAttribute('data-build-action')) return;
-      if (!(command || code === 'KeyF' || code === 'KeyH' || code === 'KeyV' || (canAct && (primary || slide || rotate)))) return;
+      if (!(command || code === 'KeyH' || code === 'KeyV' || (canAct && (primary || slide || rotate)))) return;
       event.preventDefault();
 
       const keys = heldKeysRef.current;
@@ -806,8 +808,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         return;
       }
       if (event.repeat) return;
-      if (code === 'KeyF') toggleBuildFocus();
-      else if (code === 'KeyH') toggleBuildHints();
+      if (code === 'KeyH') toggleBuildHints();
       else if (code === 'KeyV') {
         onChangeViewMode(NEXT_VIEW_MODE[viewMode]);
         soundEngine.playUiPress();
@@ -851,7 +852,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   }, [
     mode, guideStepIndex, isBuildComplete, activeInteraction, activeBuildTask, canRotateBuildPart, viewMode, onChangeViewMode,
     handleGuideStepChange, toggleGuideAutoPlay, handleRotateBuildPart, handlePlaceBuildPart, startHoldAction, stopHoldAction, startSlideMotion,
-    toggleBuildFocus, toggleBuildHints, clearKeyboardInput, onToggleSound,
+    toggleBuildHints, clearKeyboardInput, onToggleSound,
   ]);
 
   const keyboardPrimaryPressed = isAnyKeyDown(pressedKeys, PRIMARY_KEYS);
@@ -1077,12 +1078,13 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   };
 
   const prep = model.prepGuide;
+  const viewportMode: AppMode = mode === 'inspect' && inspectFlat ? 'unpack' : mode;
   const guide = currentGuideStep;
   const buildGuide = activeBuildTask?.guideStepIndex != null
     ? model.steps[activeBuildTask.guideStepIndex] : undefined;
   const stageStep = mode === 'guide' ? guide : mode === 'build' ? buildGuide : undefined;
   const loupe = mode === 'guide' ? guide?.loupe : undefined;
-  const callouts = mode === 'unpack' ? prep?.unpackCallouts ?? [] : stageStep?.callouts ?? [];
+  const callouts = viewportMode === 'unpack' ? prep?.unpackCallouts ?? [] : stageStep?.callouts ?? [];
   const assemble = guideDirection === 'assemble';
   const guideTitle = assemble ? guide?.title : guide?.disassembleTitle;
   const guideDescription = assemble ? guide?.description : guide?.disassembleDescription;
@@ -1095,17 +1097,19 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
     return !!normalized(message) && others.every((other) => normalized(other) !== normalized(message));
   };
   const nextStep = model.steps[assemble ? guideStepIndex + 1 : model.steps.length - guideStepIndex - 2];
-  const modeTabs: { id: AppMode; label: string }[] = prep
-    ? [{ id: 'unpack', label: t('mode.unpack') }, { id: 'guide', label: t('mode.guide') }, { id: 'build', label: t('mode.build') }, { id: 'inspect', label: t('mode.inspect') }]
-    : [{ id: 'inspect', label: t('mode.inspect') }, { id: 'guide', label: t('mode.guide') }, { id: 'build', label: t('mode.build') }];
+  const modeTabs: { id: AppMode; label: string }[] = [
+    { id: 'inspect', label: t('mode.inspect') },
+    { id: 'guide', label: t('mode.guide') },
+    { id: 'build', label: t('mode.build') },
+  ];
   const highlight = (ids?: string[]) => setRowHighlight(ids ?? []);
   const highlightProps = (ids?: string[]) => ({
     'data-highlighted': ids?.some((id) => rowHighlight.includes(id) || id === hoveredPartId),
     onPointerEnter: () => highlight(ids), onPointerLeave: () => highlight(),
     onFocus: () => highlight(ids), onBlur: () => highlight(),
   });
-  const paperModeProps = { mode, highlightedPartIds: rowHighlight, guidePaused: false, guideSlowMotion: false, overlayCallbackRef };
-  const actionKeyLabel = activeInteraction === 'slide-track' ? '← / → · A / D' : t('keySpace');
+  const paperModeProps = { mode: viewportMode, highlightedPartIds: rowHighlight, guidePaused: false, guideSlowMotion: false, overlayCallbackRef };
+  const actionKeyLabel = activeInteraction === 'slide-track' ? '→ / D' : t('keySpace');
   const actionLabel = t(BUILD_ACTION_LABELS[activeInteraction]) + (activeInteraction === 'tap-hammer' ? ` ×${requiredTaps}` : '');
   const keyHint = (keys: string, label: string, pressed: boolean) => (
     <span className={`build-kbd-chip${pressed ? ' pressed' : ''}`}>
@@ -1162,11 +1166,11 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
           }}>
             <FurnitureViewport model={model} variant="workbench" {...viewportProps} {...paperModeProps}
-              explode={explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
+              explode={inspectFlat ? 0 : explode} selectedPartId={selectedPartId} onSelectPart={setSelectedPartId}
               onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
               guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
               buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
-              enableLiveBuildLoupe={isLiveBuildLoupeActive} buildCameraZoomMode={buildCameraZoomMode} buildCameraCommand={buildCameraCommand}
+              enableLiveBuildLoupe={isLiveBuildLoupeActive} buildCameraCommand={buildCameraCommand}
               buildMalletHitToken={malletHitToken} buildSnapFeedbackToken={buildSnapToken} buildErrorShakeToken={buildShakeToken}
               onClickGhostSlot={handlePlaceBuildPart} onClickActivePart={handleClickActive3DPart}
               resetCameraToken={resetCameraToken} onCameraMoved={(moved) => {
@@ -1206,18 +1210,84 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             {callout.text}{callout.sub && <small>{callout.sub}</small>}
           </button>)}
 
-          {mode === 'build' && !isBuildComplete && <div className="build-kbd-strip">
-            {keyHint(actionKeyLabel, actionLabel, keyboardPrimaryPressed ||
-              (activeInteraction === 'slide-track' && isAnyKeyDown(pressedKeys, SLIDE_KEYS)))}
-            {canRotateBuildPart && keyHint('R', t('kbd.rotate'), pressedKeys.has('KeyR'))}
-            {keyHint('F', t('kbd.focus'), pressedKeys.has('KeyF'))}
-            {keyHint('Q / E', t('kbd.orbit'), isAnyKeyDown(pressedKeys, activeInteraction === 'slide-track'
-              ? ['KeyQ', 'KeyE'] : ['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']))}
-          </div>}
+          {mode === 'inspect' && (
+            <div className="stage-center-dock inspect-dock" role="region" aria-label={t('explode')}>
+              <ScaleSlider
+                value={inspectFlat ? 0 : explode}
+                onChange={(v) => {
+                  if (inspectFlat) setInspectFlat(false);
+                  setExplode(v);
+                }}
+              />
+              <button
+                type="button"
+                className={`paper-button${!inspectFlat && explode > 0.05 ? ' primary' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiPress();
+                  if (inspectFlat) {
+                    setInspectFlat(false);
+                    setExplode(1);
+                  } else {
+                    setExplode(explode > 0.05 ? 0 : 1);
+                  }
+                }}
+              >
+                {!inspectFlat && explode > 0.05 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                <span>{!inspectFlat && explode > 0.05 ? t('collapse') : t('expand')}</span>
+              </button>
+              <button
+                type="button"
+                className={`paper-button${inspectFlat ? ' primary' : ''}`}
+                aria-pressed={inspectFlat}
+                onClick={() => {
+                  soundEngine.playUiPress();
+                  const nextFlat = !inspectFlat;
+                  setInspectFlat(nextFlat);
+                  if (nextFlat) setExplode(0);
+                }}
+              >
+                <LayoutGrid size={13} />
+                <span>{t('flatLay')}</span>
+              </button>
+              <button
+                type="button"
+                className="paper-button"
+                onClick={() => {
+                  if (inspectFlat) setInspectFlat(false);
+                  handleWobbleTest();
+                }}
+              >
+                <Activity size={13} />
+                <span>{t('wobbleShort')}</span>
+              </button>
+            </div>
+          )}
 
-          <div className="paper-stage-bottom">
-            <div className="paper-micro-controls">
-              {mode === 'guide' && <>
+          {mode === 'guide' && (
+            <div className="stage-center-dock guide-theater-bar" role="region" aria-label={t('mode.guide')}>
+              <nav className="guide-step-dots" aria-label={t('jumpStep')}>
+                {model.steps.map((step, i) => (
+                  <button
+                    key={step.index}
+                    type="button"
+                    aria-current={i === guideStepIndex ? 'step' : undefined}
+                    aria-label={t('step', { step: i + 1 })}
+                    title={t('step', { step: i + 1 })}
+                    onClick={() => handleGuideStepChange(i)}
+                  />
+                ))}
+              </nav>
+              <div className="guide-theater-controls">
+                <button
+                  type="button"
+                  className="paper-button icon"
+                  disabled={guideStepIndex === 0}
+                  aria-label={t('previous')}
+                  title={t('previous')}
+                  onClick={() => handleGuideStepChange(guideStepIndex - 1)}
+                >
+                  <ArrowLeft size={14} />
+                </button>
                 <button
                   type="button"
                   className={`paper-button guide-auto-btn${guideAutoPlay ? ' primary' : ''}`}
@@ -1230,7 +1300,19 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 </button>
                 <button
                   type="button"
-                  className="paper-button"
+                  className="paper-button icon"
+                  disabled={!nextStep}
+                  aria-label={t('upNext')}
+                  title={t('upNext')}
+                  onClick={() => handleGuideStepChange(guideStepIndex + 1)}
+                >
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="paper-button icon"
+                  aria-label={t('replay')}
+                  title={t('replay')}
                   onClick={() => {
                     setGuideAutoPlay(false);
                     setGuideReplayToken((n) => n + 1);
@@ -1238,26 +1320,29 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                   }}
                 >
                   <RotateCcw size={13} />
-                  <span>{t('replay')}</span>
                 </button>
-              </>}
-              {mode === 'inspect' && <>
-                <ScaleSlider value={explode} onChange={setExplode} />
-                <button className="paper-button" onClick={() => setExplode(explode ? 0 : 1)}>{explode ? t('collapse') : t('expand')}</button>
-              </>}
-              {mode === 'build' && <>
-                {!isBuildComplete && <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
-                  onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>}
-                <button type="button" className="paper-button build-focus" aria-keyshortcuts="F" onClick={toggleBuildFocus}>
-                  <Focus size={13} aria-hidden="true" />{t(nextBuildZoom === 'macro' ? 'zoomMacro' : 'zoomOverview')} <kbd className="kbd" aria-hidden="true">F</kbd>
-                </button>
-              </>}
+              </div>
+            </div>
+          )}
+
+          {mode === 'build' && !isBuildComplete && <div className="build-kbd-strip">
+            {canRotateBuildPart && keyHint('R', t('kbd.rotate'), pressedKeys.has('KeyR'))}
+            {keyHint(actionKeyLabel, actionLabel, keyboardPrimaryPressed ||
+              (activeInteraction === 'slide-track' && isAnyKeyDown(pressedKeys, SLIDE_KEYS)))}
+          </div>}
+
+          <div className="paper-stage-bottom">
+            <div className="paper-micro-controls">
+              {mode === 'build' && !isBuildComplete && (
+                <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
+                  onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>
+              )}
             </div>
             <div className="paper-stage-trailing">
               {cameraMoved && cameraDragged && <button type="button" className="paper-button camera-reset" onClick={resetCamera}>
                 <RotateCcw size={13} /> {t('resetViewShort')}
               </button>}
-              <span className="paper-stage-hint">{mode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
+              <span className="paper-stage-hint">{viewportMode === 'unpack' ? t('layOut') : t('rotateHint')}</span>
             </div>
           </div>
         </section>
@@ -1268,49 +1353,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             <span style={{ width: `${mode === 'guide' ? (guideStepIndex + 1) / Math.max(1, model.steps.length) * 100 : builtTaskCount / Math.max(1, model.buildTasks.length) * 100}%` }} />
           </div>}
           <div className="paper-dock-body" key={mode}>
-            {mode === 'unpack' && prep && <>
-              <div className="paper-segment paper-prep-tabs">
-                <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
-                <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>
-                  {t('parts')}{' '}
-                  <small>{t('partCounts', {
-                    panels: prep.checklist.reduce((n, item) => n + (!item.isHardware ? item.qty : 0), 0),
-                    hardware: prep.checklist.reduce((n, item) => n + (item.isHardware ? item.qty : 0), 0),
-                  })}</small>
-                </button>
-              </div>
-              {prepTab === 'tools' ? <>
-                <h1>{t('preparation')}</h1>
-                <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
-                <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
-                  <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
-                  <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
-                </details>)}</div>
-              </> : <>
-                <div className="paper-meta"><span>{t('checked', { current: checkedCount, total: prep.checklist.length })}</span><span>{t('inventoryHint')}</span></div>
-                {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
-                  <h2>{hardware ? t('hardware') : t('panels')}</h2>
-                  <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
-                    <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
-                      <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
-                        onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
-                        <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={27} />
-                        {item.code && <span className="paper-letter">{item.code}</span>}
-                        <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
-                        <b>{item.qty}×</b>
-                        {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
-                      </button>
-                      <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
-                        onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
-                        {checked[item.id] === 'missing' ? t('markedMissing') : t('missing')}
-                      </button>
-                    </div>
-                  ))}</div>
-                </section>)}
-                {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
-              </>}
-            </>}
-
             {mode === 'guide' && guide && <>
               <div className="paper-meta">
                 <span>{t('stepOf', { step: guideStepIndex + 1, total: model.steps.length })} {guide.estimatedMinutesLeft != null && assemble && <small>· {t('remaining', { count: guide.estimatedMinutesLeft })}</small>}</span>
@@ -1350,13 +1392,6 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                   ))}
                 </div>
               </section>
-              {nextStep && <button className="paper-upnext" onClick={() => handleGuideStepChange(guideStepIndex + 1)}>
-                <span><small>{t('upNext')} · {guideStepIndex + 2}</small><strong>{assemble ? nextStep.title : nextStep.disassembleTitle}</strong></span><ArrowRight size={16} />
-              </button>}
-              <nav className="paper-steps" aria-label={t('jumpStep')}>
-                {model.steps.map((step, i) => <button key={step.index} aria-current={i === guideStepIndex ? 'step' : undefined}
-                  aria-label={t('step', { step: i + 1 })} onClick={() => handleGuideStepChange(i)}>{i + 1}</button>)}
-              </nav>
             </>}
 
             {mode === 'build' && <>
@@ -1392,42 +1427,80 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 {distinct(selectedPart.disassembleTip, selectedPart.tip) && <section><h2>{t('disassemblyNotes')}</h2><p>{selectedPart.disassembleTip}</p></section>}
               </div>
             </> : <>
-              <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
-              <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
-              <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
-                <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
-              <button type="button" className="paper-button paper-stability" onClick={handleWobbleTest}>{t('wobble')}</button>
-              <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
-                <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
-                  onClick={() => setSelectedPartId(part.id)}>
-                  <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
-                  <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
-                  <ChevronRight size={14} />
-                </button>
-              ))}</div></section>
+              {prep && (
+                <div className="paper-segment paper-prep-tabs">
+                  <button aria-pressed={inspectPanelTab === 'overview'} onClick={() => setInspectPanelTab('overview')}>{t('partIndex')}</button>
+                  <button aria-pressed={inspectPanelTab === 'prep'} onClick={() => setInspectPanelTab('prep')}>{t('prepDrawer')}</button>
+                </div>
+              )}
+              {prep && inspectPanelTab === 'prep' ? <>
+                <div className="paper-meta">
+                  <span>{prepTab === 'tools' ? t('preparation') : t('checked', { current: checkedCount, total: prep.checklist.length })}</span>
+                  <div className="paper-segment">
+                    <button aria-pressed={prepTab === 'tools'} onClick={() => setPrepTab('tools')}>{t('tools')}</button>
+                    <button aria-pressed={prepTab === 'parts'} onClick={() => setPrepTab('parts')}>{t('parts')}</button>
+                  </div>
+                </div>
+                {prepTab === 'tools' ? <>
+                  <dl className="paper-specs"><div><dt>{t('workspace')}</dt><dd>{prep.floorSpace}</dd></div><div><dt>{t('people')}</dt><dd>{prep.people}</dd></div></dl>
+                  <div className="paper-rules">{prep.tools.map((tool) => <details key={tool.id}>
+                    <summary><PartIcon kind={getIconForPartId(tool.id, tool.iconKind)} size={28} /><strong>{tool.name}</strong><small data-required={tool.required ? 'true' : 'false'}>{tool.required ? t('required') : t('optional')}</small><ChevronRight size={14} /></summary>
+                    <p><strong>{t('workaround')}</strong> {tool.workaround}</p>
+                  </details>)}</div>
+                </> : <>
+                  {[false, true].map((hardware) => <section key={String(hardware)} className="paper-block">
+                    <h2>{hardware ? t('hardware') : t('panels')}</h2>
+                    <div className="paper-rules">{prep.checklist.filter((item) => item.isHardware === hardware).map((item) => (
+                      <div key={item.id} className="paper-inventory-row" data-manual-parts={item.partIds.join(' ')}>
+                        <button className="paper-part-row" {...highlightProps(item.partIds)} aria-pressed={checked[item.id] === 'checked'}
+                          onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'checked' ? undefined : 'checked' }))}>
+                          <PartIcon kind={getIconForPartId(item.id, item.iconKind)} size={27} />
+                          {item.code && <span className="paper-letter">{item.code}</span>}
+                          <span className="paper-row-label"><strong>{item.name}</strong><small>{item.spec}</small></span>
+                          <b>{item.qty}×</b>
+                          {checked[item.id] === 'checked' && <span className="paper-check"><Check size={12} /></span>}
+                        </button>
+                        <button className="paper-missing" aria-pressed={checked[item.id] === 'missing'}
+                          onClick={() => setChecked((old) => ({ ...old, [item.id]: old[item.id] === 'missing' ? undefined : 'missing' }))}>
+                          {checked[item.id] === 'missing' ? t('markedMissing') : t('missing')}
+                        </button>
+                      </div>
+                    ))}</div>
+                  </section>)}
+                  {prep.notInBoxNote && <p className="paper-note">{prep.notInBoxNote}</p>}
+                </>}
+              </> : <>
+                <div className="paper-meta"><span>{model.meta.articleNumber}</span>{isCompleted && <span className="paper-check"><Check size={12} /></span>}</div>
+                <h1>{model.meta.cnName}</h1><p className="paper-description">{model.meta.tagline}</p>
+                <dl className="paper-specs"><div><dt>{t('dimensions')}</dt><dd>{model.meta.dimensions}</dd></div><div><dt>{t('material')}</dt><dd>{model.meta.materialSummary}</dd></div>
+                  <div><dt>{t('parts')}</dt><dd>{t('partCounts', { panels: model.parts.filter((part) => part.category !== 'hardware').length, hardware: model.meta.hardwareCount })}</dd></div></dl>
+                <section className="paper-block"><h2>{t('partIndex')}</h2><div className="paper-rules">{model.parts.map((part) => (
+                  <button key={part.id} className="paper-part-row" {...highlightProps([part.id])}
+                    onClick={() => setSelectedPartId(part.id)}>
+                    <PartIcon kind={getIconForPartId(part.id, part.iconKind)} size={27} />{part.partCode && <span className="paper-letter">{part.partCode}</span>}
+                    <span className="paper-row-label"><strong>{part.name}</strong><small>{part.specDetail || part.dimensions}</small></span>
+                    <ChevronRight size={14} />
+                  </button>
+                ))}</div></section>
+              </>}
             </>)}
           </div>
 
           <footer className="paper-dock-footer">
-            {mode === 'unpack' && (prepTab === 'tools' ?
-              <button className="paper-button primary" onClick={() => setPrepTab('parts')}>{t('toolsReady')} <ArrowRight size={16} /></button> :
-              <><button className="paper-button" onClick={() => switchMode('build')}>{t('buildDirect')}</button>
-                <button className="paper-button primary" onClick={() => switchMode('guide')}>{t('inventoryReady')} <ArrowRight size={16} /></button></>)}
-            {mode === 'guide' && <>
-              <button className="paper-button" disabled={guideStepIndex === 0} onClick={() => handleGuideStepChange(guideStepIndex - 1)}><ArrowLeft size={15} />{t('previous')}</button>
-              <button className="paper-button primary" onClick={() => nextStep ? handleGuideStepChange(guideStepIndex + 1) : switchMode('build')}>
-                <span className="paper-check"><Check size={12} /></span>{nextStep ? t('next') : t('startBuild')}<ArrowRight size={16} />
+            {mode === 'inspect' && (
+              <button type="button" className="paper-button primary grow" onClick={() => switchMode('guide')}>
+                <span>{t('nextStationGuide')}</span><ArrowRight size={16} />
               </button>
-            </>}
+            )}
+            {mode === 'guide' && (
+              <button type="button" className="paper-button primary grow" onClick={() => switchMode('build')}>
+                <span>{t('startBuild')}</span><ArrowRight size={16} />
+              </button>
+            )}
             {mode === 'build' && (isBuildComplete ? <>
               <button className="paper-button" onClick={handleWobbleTest}>{t('wobble')}</button>
               <button className="paper-button primary" onClick={onBackHome}>{t('backShelf')} <ArrowRight size={15} /></button>
             </> : renderPrimaryInteractionControl())}
-            {mode === 'inspect' && <>
-              {prep && <button className="paper-button" onClick={() => switchMode('unpack')}>{t('mode.unpack')}</button>}
-              <button className="paper-button" onClick={() => switchMode('guide')}>{t('mode.guide')}</button>
-              <button className="paper-button primary" onClick={() => switchMode('build')}>{t('mode.build')} <ArrowRight size={15} /></button>
-            </>}
           </footer>
         </aside>
       </div>
