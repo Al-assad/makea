@@ -19,6 +19,7 @@ export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
  */
 export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelDefinition>> = {
   alex: () => import('./alex').then((m) => m.alexModel),
+  baggebo: () => import('./baggebo').then((m) => m.baggeboModel),
   besta: () => import('./besta').then((m) => m.bestaModel),
   brimnes: () => import('./brimnes').then((m) => m.brimnesModel),
   dalfred: () => import('./dalfred').then((m) => m.dalfredModel),
@@ -27,20 +28,31 @@ export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelD
   frosta: () => import('./frosta').then((m) => m.frostaModel),
   gladom: () => import('./gladom').then((m) => m.gladomModel),
   hemnes: () => import('./hemnes').then((m) => m.hemnesModel),
+  'ikea-30184050': () => import('./marius').then((m) => m.mariusModel),
+  'ikea-80576319': () => import('./knarrevik').then((m) => m.knarrevikModel),
+  'ikea-90353021': () => import('./hol').then((m) => m.holModel),
+  ingatorp: () => import('./ingatorp').then((m) => m.ingatorpModel),
   ivar: () => import('./ivar').then((m) => m.ivarModel),
   kallax: () => import('./kallax').then((m) => m.kallaxModel),
   kyrre: () => import('./kyrre').then((m) => m.kyrreModel),
   lack: () => import('./lack').then((m) => m.lackModel),
+  'lack-coffee': () => import('./lackCoffee').then((m) => m.lackCoffeeModel),
+  'lagkapten-adils': () => import('./lagkaptenAdils').then((m) => m.lagkaptenAdilsModel),
   lerberg: () => import('./lerberg').then((m) => m.lerbergModel),
+  lisabo: () => import('./lisabo').then((m) => m.lisaboModel),
   lixhult: () => import('./lixhult').then((m) => m.lixhultModel),
   malm: () => import('./malm').then((m) => m.malmModel),
   micke: () => import('./micke').then((m) => m.mickeModel),
+  mittzon: () => import('./mittzon').then((m) => m.mittzonModel),
   norden: () => import('./norden').then((m) => m.nordenModel),
   pax: () => import('./pax').then((m) => m.paxModel),
   poang: () => import('./poang').then((m) => m.poangModel),
   strandmon: () => import('./strandmon').then((m) => m.strandmonModel),
+  tobias: () => import('./tobias').then((m) => m.tobiasModel),
   trofast: () => import('./trofast').then((m) => m.trofastModel),
+  trotten: () => import('./trotten').then((m) => m.trottenModel),
   vittsjo: () => import('./vittsjo').then((m) => m.vittsjoModel),
+  'vittsjo-nesting': () => import('./vittsjoNesting').then((m) => m.vittsjoNestingModel),
 };
 
 /** Ordered list of all handcrafted bespoke model IDs (eager + lazy). */
@@ -72,6 +84,18 @@ export const ALL_BESPOKE_IDS: readonly string[] = [
   'dalfred',
   'lixhult',
   'brimnes',
+  'baggebo',
+  'lack-coffee',
+  'lisabo',
+  'ingatorp',
+  'vittsjo-nesting',
+  'lagkapten-adils',
+  'trotten',
+  'mittzon',
+  'tobias',
+  'ikea-30184050',
+  'ikea-80576319',
+  'ikea-90353021',
 ];
 
 /** Eager flagship models available synchronously at boot. */
