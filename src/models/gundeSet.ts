@@ -96,7 +96,7 @@ for (const [side,s] of [-1,1].entries()) {
 }
 
 function install(title: string, members: PartSpec[], action: BuildInteractionKind, detail: string,
-  undo: string, caution: string, focus: Vec3 = members[0].assembledPos) {
+  undo: string, caution: string, focus: Vec3 = members[0].assembledPos, calloutPositions?: Record<string, Vec3>) {
   const index = kit.step(title, detail, undo, detail, members, false, {
     hardwareBadge: {
         iconKind: members[0].iconKind!, count: members.length,
@@ -104,7 +104,7 @@ function install(title: string, members: PartSpec[], action: BuildInteractionKin
     },
     loupe: {kind: action === 'click-latch' ? 'cam-lock' : 'shelf-pin', anchorPos: focus, caption: detail},
     caution: {icon: 'align', text: caution},
-    cameraTarget: focus,
+    calloutPositions, cameraTarget: focus,
     cameraPos: [focus[0] + .85, focus[1] + .66, focus[2] + 1.3],
   });
   kit.task(index, title, members, action);
@@ -126,7 +126,10 @@ for (const [i,label] of ['左','右'].entries()) {
   install('展开'+label+'凳管架',frames[i], 'snap',
     '窄架收入宽架内，两侧轴孔对齐。',
     '分开内外管架。',
-    '握住横管，避开交叉点。');
+    '握住横管，避开交叉点。', frames[i][0].assembledPos, {
+      D: [frames[i][0].assembledPos[0] - .10, .422, -.153],
+      E: [frames[i][1].assembledPos[0] + .10, .422, .153],
+    });
   install('连接'+label+'凳轴销',pivots[i], 'click-latch',
     '轴销沿侧面穿过两层管壁。',
     '支撑两架后沿轴线抽出销。',

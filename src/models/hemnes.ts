@@ -492,7 +492,7 @@ function step(
     const related = context.filter(p => item.highlightPartIds?.includes(p.id));
     return {
       id: related[0].id, text: item.code ?? item.name, sub: related.length > 1 ? `${related.length}×` : undefined,
-      pos: placement(related[0]).pos, partIds: ids(related),
+      pos: placement(related.find(p => p === bracketScrews[1] || p === knobScrews[1]) ?? related[0]).pos, partIds: ids(related),
     };
   });
   steps.push({

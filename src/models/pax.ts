@@ -398,7 +398,7 @@ function guide(
   const callouts = checklist.flatMap(item => {
     const associated = anchors.filter(p => item.partIds.includes(p.id));
     if (!associated.length) return [];
-    const [x, y, z] = placement(associated[0]).pos;
+    const [x, y, z] = placement(associated.find(p => p === anchorScrews[1] || p === mountScrews[1]) ?? associated[0]).pos;
     return [{ id: item.id, text: item.code ?? item.name, sub: associated.length > 1 ? `${associated.length}×` : undefined, pos: [x, y, z] as Vec3, partIds: ids(associated) }];
   });
   steps.push({

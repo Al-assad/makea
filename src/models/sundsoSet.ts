@@ -42,14 +42,14 @@ function part(code:string,key:string,name:string,dim:string,category:PartSpec['c
 }
 const ids=(ps:PartSpec[])=>ps.map(p=>p.id);
 type Focus = { kind: NonNullable<StepSpec['loupe']>['kind']; at:Vec3; detail:string };
-function step(title:string,tip:string,reverse:string,ps:PartSpec[],focus:Focus,caution:NonNullable<StepSpec['caution']>,extra:Partial<StepSpec>={}){
+function step(title:string,tip:string,reverse:string,ps:PartSpec[],focus:Focus,caution:NonNullable<StepSpec['caution']>,{calloutPositions={},...extra}:Partial<StepSpec> & {calloutPositions?:Record<string,Vec3>}={}){
   const codes=[...new Set(ps.map(p=>p.partCode!))], groups=codes.map(c=>ps.filter(p=>p.partCode===c));
   const needs=groups.map(g=>({code:g[0].partCode,name:g[0].name,iconKind:g[0].iconKind!,spec:g[0].dimensions,qty:String(g.length),highlightPartIds:ids(g)}));
   const hw=ps.filter(p=>p.category==='hardware'), badge=hw.length ? hw : groups[0];
   ps.forEach(p=>{p.tip=tip;p.disassembleTip=reverse;});
   steps.push({index:steps.length,title,tip,description:tip,disassembleTitle:reverse,disassembleTip:reverse,disassembleDescription:reverse,
     partIds:ids(ps),stagePose:{pos:zero,rot:zero},cameraPos:camera,cameraTarget:target,needItems:needs,
-    callouts:groups.map(g=>({id:g[0].id,text:g[0].partCode+' × '+g.length,pos:g[0].assembledPos,partIds:ids(g)})),
+    callouts:groups.map(g=>({id:g[0].id,text:g[0].partCode+' × '+g.length,pos:calloutPositions[g[0].id] ?? g[0].assembledPos,partIds:ids(g)})),
     hardwareBadge:{iconKind:badge[0].iconKind!,count:badge.length,label:badge[0].name},
     hardwareSummary:needs.map(n=>n.name+' × '+n.qty).join(' · '),caution,
     loupe:{kind:focus.kind,anchorPos:focus.at,caption:focus.detail},...extra});
@@ -111,7 +111,8 @@ const frames=[true,false].map((outer,i)=>part(outer?'B':'C',outer?'outer-bow':'i
 const foldedFrame={pos:frames[1].assembledPos,rot:[-1.03,0,0] as Vec3};
 step('叠合内外两片折架','先展开较宽的外架，将窄架套在里面，中心轴孔朝向彼此。','支住两片架子，靠拢成便于收纳的角度。',frames,
   {kind:'wall-bracket',at:[-.239,pivot,0],detail:'窄架摆在宽架内侧，中心孔同轴'},{icon:'align',text:'抬架时抓住横杆，手不要伸进交叉处。'},
-  {stagePose:inverted,partOverrides:{[top.id]:{pos:top.assembledPos,rot:zero},[frames[0].id]:{pos:frames[0].assembledPos,rot:zero},[frames[1].id]:foldedFrame}});
+  {calloutPositions:{[frames[0].id]:[-.249,pivot,0],[frames[1].id]:[.229,pivot,0]},
+   stagePose:inverted,partOverrides:{[top.id]:{pos:top.assembledPos,rot:zero},[frames[0].id]:{pos:frames[0].assembledPos,rot:zero},[frames[1].id]:foldedFrame}});
 action(frames,'snap','嵌合内外折架');
 const pivotPins=signs.map((s,i)=>part('D','table-pivot-'+i,'桌架枢轴销','Ø 9 × 30 mm','hardware','镀锌钢','shelf-pin',
   [s*.239,pivot,0],[s*.11,0,0],[.36+i*.075,.011,.99],zero,object(rivet)));

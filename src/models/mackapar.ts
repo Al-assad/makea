@@ -24,13 +24,14 @@ function part(code: string, key: string, name: string, category: PartSpec['categ
   return kit.piece(key, code, name, category, size.map(n => Math.round(n * 1000)).join(' × ') + ' mm', material, icon, pos, zero, explode, unpack, rot, make);
 }
 function stage(title: string, how: string, undo: string, ps: PartSpec[], kind: BuildInteractionKind, tip: string,
-  loupe: NonNullable<StepSpec['loupe']>['kind'], upright: boolean, caution: NonNullable<StepSpec['caution']>['icon'] = 'align') {
+  loupe: NonNullable<StepSpec['loupe']>['kind'], upright: boolean, caution: NonNullable<StepSpec['caution']>['icon'] = 'align',
+  calloutPositions?: Record<string, Vec3>) {
   const first = ps[0], point = first.assembledPos;
   const hardware = ps.filter(p => p.category === 'hardware'), focus = hardware[0] ?? first;
   const target: Vec3 = upright ? [0, height * .50, 0] : [0, depth / 2, -height * .50];
   const dist = Math.max(height, width) * 1.45;
   const index = kit.step(title, how, undo, tip, ps, false, {
-    stagePose: upright ? { pos: zero, rot: zero } : { pos: [0, depth / 2, 0], rot: [-q, 0, 0] },
+    calloutPositions, stagePose: upright ? { pos: zero, rot: zero } : { pos: [0, depth / 2, 0], rot: [-q, 0, 0] },
     cameraPos: [target[0] + dist * .80, target[1] + dist * .68, target[2] + dist], cameraTarget: target,
     hardwareBadge: { iconKind: focus.iconKind!, count: ps.filter(p => p.partCode === focus.partCode).length, label: focus.name },
     loupe: { kind: loupe, anchorPos: point, caption: tip }, caution: { icon: caution, text: tip }
@@ -170,7 +171,7 @@ stage('安放四只短脚',
 stage('靠墙固定角码',
   '扶正柜体，将角码贴住后上沿，先固定柜端，再按墙材固定墙端。', '扶稳柜体后卸下墙端固定件及角码。',
   [...wallScrews, ...anchors], 'screw',
-  '固定墙端后再安装滑门。', 'wall-bracket', true, 'wall');
+  '固定墙端后再安装滑门。', 'wall-bracket', true, 'wall', { I: wallScrews[1].assembledPos });
 stage('装上下双槽轨',
   '让上导轨与下滑轨前后槽分别对正，沿前沿压入。', '从端部依次取下两根轨道。', tracks, 'click-latch',
   '深槽在上，浅槽在下。', 'shelf-pin', true);

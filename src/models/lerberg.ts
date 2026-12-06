@@ -151,4 +151,9 @@ rackGuide(lerbergModel, [
   { name: '层板端部螺母', members: shelves.flatMap(s => s.nuts), origin: [.24,.006,.10], pitch: [.055,0,0], columns: 4, rowPitch: .05 },
   { name: '防倾倒角码', members: [clip.leaf], origin: [.24,.003,.50], pitch: [0,0,0] },
   { name: '角码螺栓', members: [clip.bolt], origin: [.33,.006,.50], pitch: [0,0,0], rotation: [0,0,Math.PI/2] },
-], [25,23,14,10,7,4], '约 2 × 2 米，给长立柱留出完整的一边。');
+], [25,23,14,10,7,4], '约 2 × 2 米，给长立柱留出完整的一边。', {
+  [posts[0].spec.id]: [-x, centerY, rear],
+  [posts[1].spec.id]: [x, centerY, postZ(1, centerY)],
+  ...clip.calloutPositions,
+  ...Object.fromEntries(shelves.map(({ nuts }) => [nuts[0].spec.id, nuts[3].spec.assembledPos])),
+});

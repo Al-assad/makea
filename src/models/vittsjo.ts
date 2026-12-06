@@ -22,12 +22,18 @@ export function rackWallClip(kit: FurnitureKit, beam: ReturnType<FurnitureKit['b
       return [{ geometry, at: [0, .016, -depth / 2 + thickness / 2] }];
     });
   const bolt = kit.screw('screw-wall-clip', leaf, beam, [x, underside, z], 'y', -1);
-  return { leaf, bolt };
+  // Place one label at the upper folded lip and the other along the screw's insertion axis.
+  const calloutPositions: Record<string, Vec3> = {
+    [leaf.spec.id]: [x, underside + .032, back],
+    [bolt.spec.id]: [x, bolt.spec.assembledPos[1] - .035, z],
+  };
+  return { leaf, bolt, calloutPositions };
 }
 
 type RackGroup = { name: string; members: { spec: PartSpec }[]; origin: Vec3; pitch: Vec3; columns?: number; rowPitch?: number; rotation?: Vec3 };
 
-export function rackGuide(model: FurnitureModelDefinition, groups: RackGroup[], remaining: number[], floorSpace: string) {
+export function rackGuide(model: FurnitureModelDefinition, groups: RackGroup[], remaining: number[], floorSpace: string,
+  calloutPositions: Record<string, Vec3>) {
   const checklist = groups.map(({ name, members, origin, pitch, columns = members.length, rowPitch = 0, rotation }, i) => {
     const code = String.fromCharCode(65 + i);
     members.forEach(({ spec }, j) => {
@@ -64,7 +70,7 @@ export function rackGuide(model: FurnitureModelDefinition, groups: RackGroup[], 
     });
     step.callouts = step.needItems.map(item => {
       const part = model.parts.find(p => p.id === item.highlightPartIds![0])!;
-      return { id: part.id, text: item.code!, sub: item.name, pos: part.assembledPos, partIds: item.highlightPartIds };
+      return { id: part.id, text: item.code!, sub: item.name, pos: calloutPositions[part.id] ?? part.assembledPos, partIds: item.highlightPartIds };
     });
   }
   for (const task of model.buildTasks) {
@@ -174,4 +180,4 @@ rackGuide(vittsjoModel, [
   { name: '硅胶托垫', members: pads.flat(), origin: [.60,.002,.03], pitch: [.05,0,0], columns: 4, rowPitch: .05 },
   { name: '防倾倒角码', members: [clip.leaf], origin: [.60,.003,.40], pitch: [0,0,0] },
   { name: '角码螺栓', members: [clip.bolt], origin: [.70,.018,.40], pitch: [0,0,0], rotation: [0,0,Math.PI/2] },
-], [35,32,23,10,7,4], '约 2.4 × 2 米，玻璃与钢框分区平放。');
+], [35,32,23,10,7,4], '约 2.4 × 2 米，玻璃与钢框分区平放。', clip.calloutPositions);

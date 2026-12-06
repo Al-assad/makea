@@ -61,7 +61,7 @@ export function stoolAssembly(prefix: string, flipHeight: number) {
     return spec;
   }
   function step(title: string, description: string, undo: string, tip: string, active: PartSpec[], down: boolean,
-    extras: Partial<StepSpec> = {}, existing = false) {
+    {calloutPositions = {}, ...extras}: Partial<StepSpec> & {calloutPositions?: Record<string, Vec3>} = {}, existing = false) {
     const index = steps.length;
     if (!existing) for (const p of active) Object.assign(p, {stepIndex: index, tip, disassembleTip: undo});
     const rows = checklist.map(r => ({ ...r, members: active.filter(p => p.partCode === r.code) })).filter(r => r.members.length);
@@ -71,7 +71,7 @@ export function stoolAssembly(prefix: string, flipHeight: number) {
       cameraPos: [.72, .76, .98], cameraTarget: [0, flipHeight * .43, 0],
       partIds: active.map(p => p.id), needItems: rows.map(r => ({code: r.code, name: r.name, iconKind: r.iconKind,
         spec: r.spec, qty: String(r.members.length), highlightPartIds: r.members.map(p => p.id)})),
-      callouts: rows.map(r => ({id: r.code!, text: r.code!, sub: r.name, pos: r.members[0].assembledPos, partIds: r.members.map(p => p.id)})),
+      callouts: rows.map(r => ({id: r.code!, text: r.code!, sub: r.name, pos: calloutPositions[r.code!] ?? r.members[0].assembledPos, partIds: r.members.map(p => p.id)})),
       ...extras});
     return index;
   }
@@ -146,9 +146,14 @@ const first=kit.step('倒置凳面','将 A 面板的光洁座面朝下放在纸�
 kit.task(first,'放稳倒置凳面',[seat],'snap');
 for(let i=0;i<3;i++){
   const name=['第一','第二','第三'][i]+'条腿';
+  // Label the inner rim of the first washer and the tip of the outermost screw.
+  const [wx, wy, wz] = washers[i][0].assembledPos;
+  const [sx, sy, sz] = screws[i][2].assembledPos;
+  const angle = i*tau/3;
   const s=kit.step('安装'+name,'让弯腿短边贴合凳面底部，套好三枚垫片后依次拧入螺钉。','托住弯腿，交替退出三颗螺钉并收起垫片。',
     '先让三颗螺钉分别咬入，再轮流拧至垫片贴平。',[legs[i],...washers[i],...screws[i]],true,
-    {usesAllenKey:true,hardwareBadge:{iconKind:'screw',count:3,label:'每颗配一枚垫片'},loupe:{kind:'cam-bolt',anchorPos:screws[i][0].assembledPos,caption:'垫片贴平短臂底面'}});
+    {calloutPositions:{C:[wx-.0065*Math.sin(angle),wy,wz-.0065*Math.cos(angle)], D:[sx,sy+.0295,sz]},
+      usesAllenKey:true,hardwareBadge:{iconKind:'screw',count:3,label:'每颗配一枚垫片'},loupe:{kind:'cam-bolt',anchorPos:screws[i][0].assembledPos,caption:'垫片贴平短臂底面'}});
   kit.task(s,'对齐'+name,[legs[i]],'snap'); kit.task(s,'放好三枚平垫片',washers[i],'snap'); kit.task(s,'紧固'+name,screws[i],'screw');
 }
 const footStep=kit.step('压入防滑脚垫','让脚垫沿脚底长边贴合，依次按紧。','从脚底边缘取下脚垫。','确认三个底面均已贴平。',pads,true,
