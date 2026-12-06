@@ -55,6 +55,8 @@ const messages = {
   'mode.build': ['亲手拼装','Build','組み立て','직접 조립','Bauen','Bygg själv'],
   'mode.inspect': ['探索','Explore','構造を見る','구조 보기','Erkunden','Utforska'],
   explode: ['拆散','Explode','分解表示','분해 보기','Explosionsansicht','Sprängvy'],
+  catalogExplode: ['炸开看看','Explode','バラして見る','펼쳐 보기','Aufsprengen','Spräng isär'],
+  catalogAssemble: ['合回成品','Reassemble','元に戻す','합치기','Zusammensetzen','Sätt ihop'],
   expand: ['展开','Expand','広げる','펼치기','Auseinander','Dra isär'],
   collapse: ['合拢','Close up','元に戻す','모으기','Zusammen','För ihop'],
   hideGhost: ['隐去虚影','Hide placement guide','配置ガイドを隠す','배치 가이드 숨기기','Einbauhilfe ausblenden','Dölj placeringshjälpen'],

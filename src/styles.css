@@ -599,6 +599,25 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
 .stage-console { --quiet: #49463e; grid-row: 3; display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 0 18px 17px; }
 .stage-console-left, .stage-console-right { min-width: 0; }
 .stage-console-right { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+.stage-fader-pod {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 5px 7px 5px 13px;
+  border: 1px solid var(--stage-outline);
+  border-radius: 999px;
+  background: var(--stage-ivory);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 1px 0 var(--stage-lip);
+}
+.stage-fader-pod .paper-button {
+  min-height: 30px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
 .stage-action-group { display: flex; gap: 5px; flex-wrap: wrap; }
 .plaque-top-row, .plaque-title-row, .plaque-specs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .plaque-title-row { margin: 4px 0; }
@@ -650,6 +669,7 @@ button.paper-part-row:hover .paper-letter, .paper-inventory-row:hover .paper-let
   .game-shelf { order: 2; min-height: 300px; max-height: 66dvh; }
   .stage-console { padding-inline: 13px; align-items: flex-start; }
   .stage-console-right { align-items: flex-start; }
+  .stage-fader-pod { border-radius: 18px; padding: 6px 10px; }
 }
 @media (max-width: 780px), (pointer: coarse) {
   .paper-stage[data-mode="build"] > .build-kbd-strip { display: none; }

@@ -38,7 +38,6 @@ export interface FurnitureViewportProps {
   xray?: boolean;
   explode?: number; // 0..1
   autoBreathExplode?: boolean;
-  showcasePeekExplode?: boolean;
   selectedPartId?: string | null;
   highlightedPartIds?: string[];
   onSelectPart?: (partId: string | null) => void;
@@ -629,7 +628,6 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     let lastCameraCommand: number | undefined;
     let lastReplay: number | undefined;
     let lastCameraReset: number | undefined;
-    let peekCancelled = false;
     let lastHighlighted: string[] | undefined;
     let highlightedIds = new Set<string>();
     let lastBuilt: string[] | undefined;
@@ -911,9 +909,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       // Gentle ambient turntable spin in Home showcase until user touches it
       if (showcaseMode && !st.userInteractedShowcase) {
-        const spinElapsed = spawnDropStart > 0 ? Math.max(0, (now - spawnDropStart) / 1000 - (p.showcasePeekExplode ? 1.48 : 0)) : now / 1000;
-        const spinRamp = p.showcasePeekExplode ? Math.min(1, spinElapsed / 0.8) : 1;
-        furnitureRoot.rotation.y = Math.sin(spinElapsed * 0.42) * 0.44 * spinRamp;
+        furnitureRoot.rotation.y = Math.sin(now * 0.00042) * 0.44;
         studioMarks.rotation.y = furnitureRoot.rotation.y;
       }
 
@@ -975,27 +971,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (mode === 'inspect') {
         const ex = p.explode ?? 0;
-        if (ex > 0.001 || st.userInteractedShowcase) peekCancelled = true;
-        let peekExplode = 0;
-        if (showcaseMode && p.showcasePeekExplode && !peekCancelled && spawnDropStart > 0) {
-          const dt = (now - spawnDropStart) / 1000;
-          if (dt > 0.24 && dt < 0.84) {
-            peekExplode = easeOutCubic((dt - 0.24) / 0.60) * 0.56;
-          } else if (dt >= 0.84 && dt < 1.02) {
-            peekExplode = 0.56;
-          } else if (dt >= 1.02 && dt < 1.50) {
-            const u = (dt - 1.02) / 0.48;
-            const smooth = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-            peekExplode = (1 - smooth) * 0.56;
-          }
-        }
         const effectiveExplode = ex > 0
           ? ex
-          : peekExplode > 0
-            ? peekExplode
-            : p.autoBreathExplode && !st.userInteractedShowcase
-              ? (1 - Math.cos(now * 0.00075)) * 0.11
-              : 0;
+          : p.autoBreathExplode && !st.userInteractedShowcase
+            ? (1 - Math.cos(now * 0.00075)) * 0.11
+            : 0;
         const explodeGain = showcaseMode ? 1.15 : 1.72;
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);

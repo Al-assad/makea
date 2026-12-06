@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Check,
   Dices,
+  Maximize2,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
@@ -194,6 +196,7 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   };
 
   const isFeaturedCompleted = completedSet.has(featuredModel.meta.id);
+  const isHeroExploded = heroExplode > 0.05;
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -424,7 +427,6 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
             variant="showcase"
             {...viewportProps}
             explode={heroExplode}
-            showcasePeekExplode
             resetCameraToken={resetCamToken}
             onCameraMoved={(moved) => {
               setCameraMoved(moved);
@@ -511,7 +513,23 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
 
           <div className="stage-console-right">
             <div className="stage-fader-pod">
-              <ScaleSlider value={heroExplode} onChange={setHeroExplode}  />
+              <ScaleSlider value={heroExplode} onChange={setHeroExplode} />
+              <button
+                type="button"
+                className={`paper-button${isHeroExploded ? ' primary' : ''}`}
+                onClick={() => {
+                  if (isHeroExploded) {
+                    soundEngine.playWoodSnap();
+                    setHeroExplode(0);
+                  } else {
+                    soundEngine.playItemDrop();
+                    setHeroExplode(1);
+                  }
+                }}
+              >
+                {isHeroExploded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                <span>{t(isHeroExploded ? 'catalogAssemble' : 'catalogExplode')}</span>
+              </button>
             </div>
 
             <div className="stage-action-group">
