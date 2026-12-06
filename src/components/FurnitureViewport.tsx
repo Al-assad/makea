@@ -336,9 +336,17 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const dragStartTarget = new THREE.Vector3();
     let userOrbiting = false;
     let userMovedCamera = false;
+    let explodeVal = propsRef.current.explode ?? 0;
+    let explodeVel = 0;
+    let lastExplodeProp = explodeVal;
+    let explodeFrameActive = lastExplodeProp > 0.001 || Boolean(propsRef.current.autoBreathExplode);
+    const preExplodeTarget = new THREE.Vector3(...initCamTarget);
+    let preExplodeDist = camera.position.distanceTo(controls.target);
+    let explodedBox: THREE.Box3 | undefined;
     const onControlStart = () => {
       animStateRef.current.camLerpActive = false;
       userOrbiting = true;
+      explodeFrameActive = false;
       dragStartCamPos.copy(camera.position);
       dragStartTarget.copy(controls.target);
     };
@@ -636,6 +644,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (lastMode === 'inspect' && explodeVal > 0.04) {
+        explodeFrameActive = true;
+      }
     });
     resizeObserver.observe(container);
 
@@ -677,9 +688,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const warmKey = new THREE.Color(0xfff9ee);
     const paperSky = new THREE.Color(0xffffff);
     const paperBounce = new THREE.Color(0xfff7ec);
-    let explodeVal = propsRef.current.explode ?? 0;
-    let explodeVel = 0;
-    let appliedExplodeCamScale = 1;
+    const explodedCenter = new THREE.Vector3();
+    const baseTargetVec = new THREE.Vector3();
+    const targetGoal = new THREE.Vector3();
+    const frameRight = new THREE.Vector3();
+    const frameUp = new THREE.Vector3();
     const pinMatrix = new THREE.Matrix4();
     const pinQuat = new THREE.Quaternion();
     const pinScale = new THREE.Vector3();
@@ -741,6 +754,85 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       ]);
       prepOutline.computeLineDistances();
       return unpackLayout;
+    }
+
+    function getExplodedBox(): THREE.Box3 {
+      if (explodedBox) return explodedBox;
+      const box = new THREE.Box3();
+      const partBox = new THREE.Box3();
+      const explodeGain = showcaseMode ? 1.85 : 2.25;
+      const explodeLiftY = 0.055;
+      for (const spec of currentModel.parts) {
+        const obj = partsMap.get(spec.id);
+        if (!obj) continue;
+        const { group } = obj;
+        const prevPos = group.position.clone();
+        const prevQuat = group.quaternion.clone();
+        const prevVis = group.visible;
+        const parent = group.parent;
+        group.removeFromParent();
+        group.visible = true;
+        const hardwareBoost = spec.category === 'hardware' ? 1.35 : 1;
+        const effEx = explodeGain * hardwareBoost;
+        const tx = spec.assembledPos[0] + spec.explodeOffset[0] * effEx;
+        const rawTy = spec.assembledPos[1] + spec.explodeOffset[1] * effEx + explodeLiftY;
+        const ty = Math.max(Math.min(spec.assembledPos[1], 0.012), rawTy);
+        const tz = spec.assembledPos[2] + spec.explodeOffset[2] * effEx;
+        group.position.set(tx, ty, tz);
+        group.rotation.set(...spec.assembledRot);
+        group.updateMatrixWorld(true);
+        partBox.setFromObject(group);
+        if (!partBox.isEmpty()) {
+          box.union(partBox);
+        }
+        group.position.copy(prevPos);
+        group.quaternion.copy(prevQuat);
+        group.visible = prevVis;
+        parent?.add(group);
+      }
+      if (box.isEmpty()) {
+        const radius = Math.max(0.32, currentModel.meta.floorRingRadius);
+        box.set(new THREE.Vector3(-radius, 0, -radius), new THREE.Vector3(radius, radius * 2, radius));
+      }
+      explodedBox = box;
+      return explodedBox;
+    }
+
+    function computeNeededExplodedDist(box: THREE.Box3, center: THREE.Vector3, dir: THREE.Vector3): number {
+      frameRight.crossVectors(worldUp, dir);
+      if (frameRight.lengthSq() < 1e-6) frameRight.set(1, 0, 0);
+      else frameRight.normalize();
+      frameUp.crossVectors(dir, frameRight).normalize();
+
+      const liveAspect = canvasWidth > 0 && canvasHeight > 0 ? canvasWidth / canvasHeight : camera.aspect;
+      const halfTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const halfV = halfTan * (showcaseMode ? 0.68 : 0.72);
+      const halfH = halfTan * Math.max(0.45, liveAspect) * 0.80;
+
+      const rotY = furnitureRoot.rotation.y;
+      const hasRotY = Math.abs(rotY) > 1e-4;
+      const cosY = hasRotY ? Math.cos(rotY) : 1;
+      const sinY = hasRotY ? Math.sin(rotY) : 0;
+
+      const { min, max } = box;
+      let needed = 0.65;
+      for (const x of [min.x, max.x]) {
+        for (const y of [min.y, max.y]) {
+          for (const z of [min.z, max.z]) {
+            const rx = x - center.x;
+            const ry = y - center.y;
+            const rz = z - center.z;
+            const vx = hasRotY ? rx * cosY + rz * sinY : rx;
+            const vy = ry;
+            const vz = hasRotY ? -rx * sinY + rz * cosY : rz;
+            const projDir = vx * dir.x + vy * dir.y + vz * dir.z;
+            const projUp = Math.abs(vx * frameUp.x + vy * frameUp.y + vz * frameUp.z);
+            const projRight = Math.abs(vx * frameRight.x + vy * frameRight.y + vz * frameRight.z);
+            needed = Math.max(needed, projDir + Math.max(projUp / halfV, projRight / halfH));
+          }
+        }
+      }
+      return needed;
     }
 
     function focusCamera(base: Vec3, aim: Vec3) {
@@ -909,7 +1001,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if ((mode !== 'build' && (stageChanged || cameraReset)) || buildCameraNeedsFocus) {
         userMovedCamera = false;
-        appliedExplodeCamScale = 1;
+        explodeFrameActive = mode === 'inspect' && ((p.explode ?? 0) > 0.001 || Boolean(p.autoBreathExplode));
         notifyCameraMoved(false);
         if (mode === 'unpack') {
           focusUnpackCamera();
@@ -953,6 +1045,14 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (mode === 'inspect') {
         const ex = p.explode ?? 0;
+        if (Math.abs(ex - lastExplodeProp) > 1e-4) {
+          lastExplodeProp = ex;
+          explodeFrameActive = true;
+        }
+        if (userMovedCamera && explodeVal < 0.01 && ex <= 0.001 && !p.autoBreathExplode) {
+          preExplodeDist = camera.position.distanceTo(controls.target);
+          preExplodeTarget.copy(controls.target);
+        }
         const explodeTarget = ex > 0
           ? ex
           : p.autoBreathExplode && !st.userInteractedShowcase
@@ -996,22 +1096,72 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         }
       } else if (
         mode === 'inspect' &&
-        !userMovedCamera &&
-        !lastCameraMovedRef.current &&
+        explodeFrameActive &&
         !userOrbiting
       ) {
-        const desiredCamScale = 1 + Math.min(1, Math.max(0, explodeVal)) * (showcaseMode ? 0.20 : 0.24);
-        if (Math.abs(desiredCamScale - appliedExplodeCamScale) > 0.0004) {
-          appliedExplodeCamScale += (desiredCamScale - appliedExplodeCamScale) * (firstFrame ? 1 : 0.1);
-          if (Math.abs(desiredCamScale - appliedExplodeCamScale) < 0.0004) {
-            appliedExplodeCamScale = desiredCamScale;
-          }
-          const baseCam = getResponsiveCamPos(initCamPos, container, initCamTarget, showcaseMode);
-          camera.position.set(
-            initCamTarget[0] + (baseCam[0] - initCamTarget[0]) * appliedExplodeCamScale,
-            initCamTarget[1] + (baseCam[1] - initCamTarget[1]) * appliedExplodeCamScale,
-            initCamTarget[2] + (baseCam[2] - initCamTarget[2]) * appliedExplodeCamScale,
+        const t = Math.min(1, Math.max(0, explodeVal));
+        const box = getExplodedBox();
+        box.getCenter(explodedCenter);
+
+        viewDir.copy(camera.position).sub(controls.target);
+        let currentDist = viewDir.length();
+        if (currentDist < 1e-4) {
+          viewDir.set(
+            initCamPos[0] - initCamTarget[0],
+            initCamPos[1] - initCamTarget[1],
+            initCamPos[2] - initCamTarget[2],
           );
+          currentDist = Math.max(0.45, viewDir.length());
+        }
+        viewDir.divideScalar(currentDist);
+
+        const neededExplodedDist = computeNeededExplodedDist(box, explodedCenter, viewDir);
+        controls.maxDistance = Math.max(6.5, neededExplodedDist * 1.45);
+
+        let baseDist: number;
+        if (!userMovedCamera) {
+          const respCam = getResponsiveCamPos(initCamPos, container, initCamTarget, showcaseMode);
+          baseTargetVec.set(...initCamTarget);
+          baseDist = Math.hypot(
+            respCam[0] - initCamTarget[0],
+            respCam[1] - initCamTarget[1],
+            respCam[2] - initCamTarget[2],
+          );
+        } else {
+          baseTargetVec.copy(preExplodeTarget);
+          baseDist = preExplodeDist;
+        }
+
+        const rotY = furnitureRoot.rotation.y;
+        if (Math.abs(rotY) > 1e-4) {
+          const cosY = Math.cos(rotY);
+          const sinY = Math.sin(rotY);
+          const cx = explodedCenter.x;
+          const cz = explodedCenter.z;
+          explodedCenter.x = cx * cosY + cz * sinY;
+          explodedCenter.z = -cx * sinY + cz * cosY;
+        }
+
+        targetGoal.copy(baseTargetVec).lerp(explodedCenter, t);
+        const distGoal = THREE.MathUtils.lerp(baseDist, Math.max(baseDist, neededExplodedDist), t);
+
+        const lerpAlpha = firstFrame ? 1 : 0.14;
+        const distDiff = Math.abs(distGoal - currentDist);
+        const targetDiff = controls.target.distanceTo(targetGoal);
+        if (distDiff > 0.0008 || targetDiff > 0.0008) {
+          controls.target.lerp(targetGoal, lerpAlpha);
+          const nextDist = THREE.MathUtils.lerp(currentDist, distGoal, lerpAlpha);
+          camera.position.copy(controls.target).addScaledVector(viewDir, nextDist);
+          if (camera.position.y < 0.08) {
+            camera.position.y = 0.08;
+          }
+        } else if (t <= 0.0005 && (p.explode ?? 0) <= 0.0005 && !p.autoBreathExplode) {
+          controls.target.copy(targetGoal);
+          camera.position.copy(controls.target).addScaledVector(viewDir, distGoal);
+          if (camera.position.y < 0.08) {
+            camera.position.y = 0.08;
+          }
+          explodeFrameActive = false;
         }
       }
 
