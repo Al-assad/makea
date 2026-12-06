@@ -66,7 +66,7 @@ const CAMERA_COMMAND_KEYS: Partial<Record<string, BuildCameraCommand['kind']>> =
   KeyW: 'zoom-in', Equal: 'zoom-in', NumpadAdd: 'zoom-in', NumpadEqual: 'zoom-in',
   KeyS: 'zoom-out', Minus: 'zoom-out', NumpadSubtract: 'zoom-out',
 };
-const NEXT_VIEW_MODE: Record<ViewMode, ViewMode> = { solid: 'sketch', sketch: 'xray', xray: 'solid' };
+const NEXT_VIEW_MODE: Record<ViewMode, ViewMode> = { solid: 'xray', xray: 'solid' };
 
 function isAnyKeyDown(pressed: ReadonlySet<string>, keys: readonly string[]) {
   return keys.some((key) => pressed.has(key));

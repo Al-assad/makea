@@ -6,7 +6,7 @@ export type Vec3 = [number, number, number];
 
 export type VisualStyle = 'matte-wood' | 'line-manual';
 
-export type ViewMode = 'solid' | 'sketch' | 'xray';
+export type ViewMode = 'solid' | 'xray';
 
 export type BuildCameraZoomMode = 'auto' | 'macro' | 'overview';
 

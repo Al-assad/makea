@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { Box, Layers, PenTool } from 'lucide-react';
+import { Box, Layers } from 'lucide-react';
 import type { ViewMode, VisualStyle } from '../types/furniture';
 import { useLocale } from '../i18n';
 import { soundEngine } from '../utils/sound';
@@ -11,12 +11,11 @@ export interface ViewModeToggleProps {
 }
 
 export function viewModeToViewportProps(mode: ViewMode): { visualStyle: VisualStyle; xray: boolean } {
-  return { visualStyle: mode === 'sketch' ? 'line-manual' : 'matte-wood', xray: mode === 'xray' };
+  return { visualStyle: 'matte-wood', xray: mode === 'xray' };
 }
 
 const options = [
   { mode: 'solid', label: 'view.solid', Icon: Box },
-  { mode: 'sketch', label: 'view.sketch', Icon: PenTool },
   { mode: 'xray', label: 'view.xray', Icon: Layers },
 ] as const;
 

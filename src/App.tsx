@@ -16,7 +16,6 @@ import { soundEngine } from './utils/sound';
 
 const VIEW_STORAGE_KEY = 'makea_view_mode_v1';
 const SOUND_STORAGE_KEY = 'makea_sound_enabled_v1';
-const LEGACY_VIEW_KEYS = ['makea_visual_preference', 'flatpack_visual_preference'];
 const LANDING_MODEL_IDS = ['billy', 'bekvam', 'fjallbo', 'raskog'];
 const COMPLETED_STORAGE_KEY = 'makea_completed_v1';
 const LEGACY_COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
@@ -48,12 +47,7 @@ function parseHashRoute(): RouteState {
 function loadViewPreference(): ViewMode | null {
   try {
     const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
-    if (saved === 'solid' || saved === 'sketch' || saved === 'xray') return saved;
-    for (const key of LEGACY_VIEW_KEYS) {
-      const legacy = window.localStorage.getItem(key);
-      if (legacy === 'line-manual') return 'sketch';
-      if (legacy === 'matte-wood') return 'solid';
-    }
+    if (saved === 'solid' || saved === 'xray') return saved;
   } catch {
     // The current session can still use the default for each route.
   }
@@ -86,9 +80,7 @@ export function App() {
   const { locale } = useLocale();
   const [route, setRoute] = useState<RouteState>(parseHashRoute);
   const [viewPreference, setViewPreference] = useState(loadViewPreference);
-  const viewMode = viewPreference ?? (
-    route.view === 'workbench' && (route.mode === 'unpack' || route.mode === 'guide') ? 'sketch' : 'solid'
-  );
+  const viewMode: ViewMode = viewPreference ?? 'solid';
   const changeViewMode = useCallback((value: ViewMode) => {
     setViewPreference(value);
     try { window.localStorage.setItem(VIEW_STORAGE_KEY, value); } catch { /* session preference still applies */ }
