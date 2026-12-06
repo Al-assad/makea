@@ -52,11 +52,12 @@ function register(key: Code | Fastener, suffix: string, pos: Vec3, rot: Vec3, st
   list.push(spec); groups.set(key, list);
   return spec;
 }
-function board(key: Code, suffix: string, pos: Vec3, step: number, geometry: (bores: PanelBore[]) => THREE.BufferGeometry) {
+function board(key: Code, suffix: string, pos: Vec3, step: number, geometry: (bores: PanelBore[]) => THREE.BufferGeometry,
+  options: Partial<PartSpec> = {}) {
   const bores: PanelBore[] = [];
   const spec = register(key, suffix, pos, zero, step, (p, id) => {
     return buildPanelPart(id, geometry(bores), p.matteWhite, p.edge);
-  });
+  }, options);
   holes.set(spec.id, bores);
   return spec;
 }
@@ -68,11 +69,11 @@ function rebate(inner: Sign): [number, number][] {
   return inner === 1 ? profile : profile.map(([x, z]): [number, number] => [-x, z]).reverse();
 }
 const panelRotation = new THREE.Euler(0, 0, quarter);
-const A = board('A', 'top', [0, levels.A, 0], 0, h => createPanelGeometry(rebate(-1), inside * 2, h, { rotation: panelRotation }));
-const B = board('B', 'fixed', [0, levels.B, 0], 0, h => createPanelGeometry(rectangularOutline(inside * 2, .27), thickness, h));
-const C = board('C', 'bottom', [0, levels.C, 0], 0, h => createPanelGeometry(rebate(1), inside * 2, h, { rotation: panelRotation }));
+const A = board('A', 'top', [0, levels.A, 0], 0, h => createPanelGeometry(rebate(-1), inside * 2, h, { rotation: panelRotation }), { explodeOffset: [0, .22, 0] });
+const B = board('B', 'fixed', [0, levels.B, 0], 0, h => createPanelGeometry(rectangularOutline(inside * 2, .27), thickness, h), { explodeOffset: [0, 0, 0] });
+const C = board('C', 'bottom', [0, levels.C, 0], 0, h => createPanelGeometry(rebate(1), inside * 2, h, { rotation: panelRotation }), { explodeOffset: [0, -.14, 0] });
 const kickZ = .104;
-const kick = board('D', 'kick', [0, levels.D, kickZ], 0, h => createPanelGeometry(rectangularOutline(inside * 2, thickness), 2 * levels.D, h));
+const kick = board('D', 'kick', [0, levels.D, kickZ], 0, h => createPanelGeometry(rectangularOutline(inside * 2, thickness), 2 * levels.D, h), { explodeOffset: [0, -.18, .16] });
 
 const sideBoards = signs.map(side => board('E', side < 0 ? 'left' : 'right', [side * (inside + half), H / 2, 0], 1, bores => {
   const relief = .055, setback = .025;
@@ -88,7 +89,7 @@ const sideBoards = signs.map(side => board('E', side < 0 ? 'left' : 'right', [si
   const joined = mergeGeometries([upper, lower]);
   upper.dispose(); lower.dispose();
   return joined;
-}));
+}, { explodeOffset: [side * .26, 0, 0] }));
 const backHeight = backTop - backBottom, backWidth = inside * 2 + .009;
 // The Parts tray supplies a local X quarter-turn. During assembly the back stays
 // in cabinet coordinates, even when the parent stage turns the cabinet face-down.
@@ -126,12 +127,13 @@ const F = register('F', 'back', [0, (backTop + backBottom) / 2, backZ], zero, 6,
   }
   mat.dispose();
   return finalizeBuiltPart(id, { group, meshes, edges }, true);
-});
+}, { explodeOffset: [0, 0, -.26] });
 holes.set(F.id, backBores);
 const pegRows = Array.from({ length: 59 }, (_, i) => .128 + i * .032);
 const shelfYs = [8, 18, 38, 48].map(i => pegRows[i]);
 const shelves = shelfYs.map((y, i) => board('G', 'shelf-' + (i + 1), [0, y + .0025 + half, .007], 9,
-  () => new THREE.BoxGeometry(inside * 2 - .002, thickness, .256)));
+  () => new THREE.BoxGeometry(inside * 2 - .002, thickness, .256),
+  { explodeOffset: [0, (i - 1.5) * .02, .22] }));
 function drill(owner: PartSpec, world: Vec3, axis: PanelBore['axis'], side: Sign, radius: number, reach: number) {
   const mouth = world.map((v, i) => v - owner.assembledPos[i]) as Vec3;
   holes.get(owner.id)!.push({ mouth, axis, side, profile: [[0, radius], [reach, radius], [reach, 0]] });
@@ -175,6 +177,8 @@ function hardware(key: Fastener, suffix: string, owner: PartSpec, pos: Vec3, rot
 }
 const ad = [A, B, C, kick];
 for (const [i, boardPart] of ad.entries()) {
+  const boardEy = boardPart.explodeOffset[1];
+  const boardEz = boardPart.explodeOffset[2];
   for (const [j, side] of signs.entries()) {
     const sidePart = sideBoards[j], inward = -side as Sign;
     for (const [k, end] of signs.entries()) {
@@ -186,7 +190,7 @@ for (const [i, boardPart] of ad.entries()) {
       drill(sidePart, joint, 'x', inward, .00415, .0155);
       hardware('dowel', `dowel-${i}-${j}-${k}`, boardPart, joint, [0, 0, side * quarter], 0,
         (p, id) => finalizeBuiltPart(id, createDowelGroup(p.dowel, p.edge, .030, .004), false, true),
-        { ikeaCode: '#101350', approachOffset: [side * .055, 0, 0], explodeOffset: [side * .13, 0, 0] });
+        { ikeaCode: '#101350', approachOffset: [side * .055, 0, 0], explodeOffset: [side * .12, boardEy, boardEz] });
       if (boardPart === kick) continue;
       const boltZ = end * .063;
       // The shoulder sits on the gable; 10 mm threads in, 24 mm enters the shelf.
@@ -197,7 +201,7 @@ for (const [i, boardPart] of ad.entries()) {
         (p, id) => drivenFastener(id, p, [[0, -.010], [.0024, -.010], [.003, -.008], [.0025, -.007], [.003, -.006],
         [.0025, -.005], [.003, -.004], [.0025, -.003], [.003, -.002], [.0034, 0], [.0028, .002], [.0028, .016],
         [.0018, .018], [.0018, .021], [.0033, .021], [.0033, .02335], [0, .02335]], .024, 1, .0033),
-        { ikeaCode: '#118331', screwAxis: 'y', approachOffset: [inward * .065, 0, 0], explodeOffset: [inward * .11, 0, 0] });
+        { ikeaCode: '#118331', screwAxis: 'y', approachOffset: [inward * .065, 0, 0], explodeOffset: [side * .17, boardEy, 0] });
       const camFace: Sign = boardPart === C ? 1 : -1;
       const camPos: Vec3 = [side * (inside - .0215), y + camFace * half, boltZ];
       drill(boardPart, camPos, 'y', camFace, .0076, .013);
@@ -212,7 +216,7 @@ for (const [i, boardPart] of ad.entries()) {
             obj.rotateY(-side * quarter);
           });
           return finalizeBuiltPart(id, cam, false);
-        }, { ikeaCode: '#119030', screwAxis: 'y', approachOffset: [0, camFace * .065, 0], explodeOffset: [0, camFace * .13, 0] });
+        }, { ikeaCode: '#119030', screwAxis: 'y', approachOffset: [0, camFace * .065, 0], explodeOffset: [0, boardEy + camFace * .07, 0] });
     }
   }
 }
@@ -223,7 +227,7 @@ for (const [j, side] of signs.entries()) {
   for (const [i, y] of shelfYs.entries()) for (const [k, z] of pinZs.entries()) {
     hardware('shelf-pin', `peg-${i}-${j}-${k}`, sidePart, [side * inside, y, z], [0, 0, side * quarter], 8,
       (p, id) => metalPart(id, turned([[0, -.008], [.0023, -.008], [.0025, -.007], [.0025, .007], [.002, .008], [0, .008]]), p),
-      { approachOffset: [-side * .045, 0, 0] });
+      { approachOffset: [-side * .045, 0, 0], explodeOffset: [side * .15, 0, 0] });
   }
 }
 
@@ -234,7 +238,7 @@ for (const x of [-.25, 0, .25]) nailSites.push([x, levels.B]);
 for (const [i, [x, y]] of nailSites.entries()) {
   hardware('nail', 'nail-' + i, F, [x, y, backZ - backT / 2], [quarter, 0, 0], 6, (p, id) =>
     metalPart(id, turned([[0, -.0008], [.0017, -.0008], [.0019, -.0004], [.0019, 0], [.0008, 0],
-    [.0008, .0175], [0, .0192]], 10), p), { approachOffset: [0, 0, -.06], explodeOffset: [0, 0, -.12] });
+    [.0008, .0175], [0, .0192]], 10), p), { approachOffset: [0, 0, -.06], explodeOffset: [0, 0, -.32] });
 }
 
 const bracketT = .0016, topUnder = levels.A - half, bracketBack = backZ + backT / 2;
@@ -251,18 +255,18 @@ for (const [i, side] of signs.entries()) {
     const rear = perforatedLeaf(.018, .030 - bracketT, .0035).translate(0, -(.030 + bracketT) / 2, 0);
     const shape = mergeGeometries([top, rear]); top.dispose(); rear.dispose();
     return metalPart(id, shape, p);
-  });
+  }, { explodeOffset: [side * .04, .26, -.08] });
   const boltY = topUnder - bracketT - .001;
   hardware('washer', 'washer-top-' + i, bracket, [x, topUnder - bracketT - .0005, screwZ], zero, 7,
-    (p, id) => metalPart(id, ring(.008, .0021, .001), p));
+    (p, id) => metalPart(id, ring(.008, .0021, .001), p), { explodeOffset: [side * .04, .23, -.06] });
   const wallY = topUnder - (.030 + bracketT) / 2;
   hardware('washer', 'washer-wall-' + i, bracket, [x, wallY, bracketBack + bracketT + .0005], [quarter, 0, 0], 7,
-    (p, id) => metalPart(id, ring(.008, .0036, .001), p));
+    (p, id) => metalPart(id, ring(.008, .0036, .001), p), { explodeOffset: [side * .04, .26, -.12] });
   for (const face of signs) shortDrill(F, [x, wallY, backZ + face * backT / 2], 'z', face, .0036);
   drill(A, [x, topUnder, screwZ], 'y', -1, .00185, .014);
   hardware('screw', 'bracket-screw-' + i, bracket, [x, boltY, screwZ], zero, 7, (p, id) =>
     drivenFastener(id, p, [[0, -.00115], [.0034, -.00115], [.0034, -.0007], [.002, 0], [.00175, 0], [.00175, .012], [0, .014]], -.0018, -1, .0034),
-    { screwAxis: 'y', approachOffset: [0, -.05, 0] });
+    { screwAxis: 'y', approachOffset: [0, -.05, 0], explodeOffset: [side * .04, .20, -.06] });
 }
 
 const list = (key: Code | Fastener) => groups.get(key)!;
