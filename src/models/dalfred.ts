@@ -62,7 +62,7 @@ for(const [level,y] of [.264,.510].entries()) {
       const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
       const e=new THREE.Euler().setFromQuaternion(q);
       const bolt=kit.piece('joint-bolt-'+level+'-'+slot,'G','拉档内六角螺栓','hardware','M6 × 55 mm','发黑钢','screw',
-        location(span/2+.022,dy),[e.x,e.y,e.z],point(.18,level*.04,a),[-.63+slot*.041,.007,.48+level*.072],[pi/2,0,0],id=>socketScrew(id,.055));
+        location(span/2+(level?.0155:.0135),dy),[e.x,e.y,e.z],point(.18,level*.04,a),[-.63+slot*.041,.007,.48+level*.072],[pi/2,0,0],id=>socketScrew(id,.055));
       bolt.screwAxis=Math.abs(dir.x)>.5?'x':'z'; bolts[level].push(bolt);
     }
   }
@@ -111,7 +111,12 @@ for(const level of [1,0]){
   const label=level?'上层':'下层';
   const s=kit.step('围合'+label+'拉档','把横档放在相邻凳腿之间，圆柱螺母的横孔对准档端。由腿外侧穿入螺栓。','依次退出横向螺栓，取出圆柱螺母和拉档。',
     '两端先各拧入几圈，再对角收紧。',[...rails[level],...nuts[level],...bolts[level]],true,
-    {usesAllenKey:true,hardwareBadge:{iconKind:'screw',count:8,label:'配八枚圆柱螺母'},loupe:{kind:'cam-bolt',anchorPos:nuts[level][0].assembledPos,caption:'横孔朝向螺栓杆'}});
+    {usesAllenKey:true,hardwareBadge:{iconKind:'screw',count:8,label:'配八枚圆柱螺母'},loupe:{kind:'cam-bolt',anchorPos:nuts[level][0].assembledPos,caption:'横孔朝向螺栓杆'},
+      callouts:[
+        {id:level?'E':'D',text:level?'E':'D',sub:label+'拉档',pos:rails[level][0].assembledPos,partIds:rails[level].map(p=>p.id)},
+        {id:'F',text:'F',sub:'圆柱螺母',pos:nuts[level][2].assembledPos,partIds:nuts[level].map(p=>p.id)},
+        {id:'G',text:'G',sub:'拉档内六角螺栓',pos:bolts[level][5].assembledPos,partIds:bolts[level].map(p=>p.id)},
+      ]});
   kit.task(s,'排好四根'+label+'拉档',rails[level],'snap');kit.task(s,'对准'+label+'圆柱螺母',nuts[level],'snap');
   for(let i=0;i<2;i++) kit.task(s,'锁紧'+label+(i?'另一对':'第一对')+'拉档',bolts[level].filter((_,j)=>Math.floor(j/2)%2===i),'screw');
 }
