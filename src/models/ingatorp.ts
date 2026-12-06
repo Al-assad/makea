@@ -111,7 +111,7 @@ for(let i=0;i<4;i++){
 step('对称套入四只弧脚','弧脚内端套上木销，依次装入相对的两只，推到根部贴齐。','扶稳立柱，沿木销方向拉开相对的两只弧脚。',feet,
   {stagePose:inverted,callouts:[{id:'feet',text:'C × 4',pos:[.23,.08,0],partIds:ids(feet)}]});
 task([feet[0],feet[2]],'snap','套入第一对弧脚'); task([feet[1],feet[3]],'snap','套入其余弧脚');
-const plate=add('D','cross-plate','十字承重钢板','30 × 30 × 0.4 cm','hardware','镀锌钢','wall-bracket',[0,.064,0],[0,-.13,0],
+const plate=add('D','cross-plate','十字承重钢板','30 × 30 × 0.4 cm','hardware','镀锌钢','wall-bracket',[0,.064,0],[0,.012,0],
   [.16,.003,-.74],zero,shapePart(()=>{
     const s=new THREE.Shape(), a=.026,b=.149;
     const points=[[-a,b],[a,b],[a,a],[b,a],[b,-a],[a,-a],[a,-b],[-a,-b],[-a,-a],[-b,-a],[-b,a],[-a,a]];

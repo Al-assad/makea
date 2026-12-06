@@ -160,7 +160,7 @@ const drawers = bins.map(i => {
   for (const p of cheeks) { p.unpackPos![0] += .143; p.unpackPos![2] += .085; }
   const span = wingX * 2 - .005;
   const floor = part('M', 'tray-' + i, '翻斗承鞋板', 'panel', 'panel-wide', [span, .009, .207], board,
-    [0, pivot - .018, z - .069], [0, (i - 1) * .08, .23 + i * .06], () => [box(span, .009, .207, edge)]);
+    [0, pivot - .018, z - .069], [0, (i - 1) * .08 - .06, .16 + i * .04], () => [box(span, .009, .207, edge)]);
   const divider = part('N', 'divider-' + i, '双排鞋斗中隔板', 'panel', 'panel-wide', [span, .222, .009], board,
     [0, pivot + .113, z - .089], [0, (i - 1) * .09, .31 + i * .06], () => [box(span, .222, .009, white)]);
   return { door, cheeks, floor, divider, pivot };

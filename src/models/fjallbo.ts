@@ -264,7 +264,7 @@ export function steelRack(
   const columns = pair.flatMap((side, i) => pair.map((end, j) =>
     kit.board(`column-${i}-${j}`, `${i ? '右' : '左'}${j ? '前' : '后'}方钢立柱`, [tube, height - floor, tube],
       [side * columnX, (height + floor) / 2, end * columnZ], finish,
-      { ...sideTravel(side), category: 'frame', material: '炭黑粉末涂层钢', iconKind: 'leg' })));
+      { ...sideTravel(side), explodeOffset: [side * .18, 0, end * .10], category: 'frame', material: '炭黑粉末涂层钢', iconKind: 'leg' })));
   const feet = columns.map(({ spec }, i) =>
     adjustableFoot(kit, `foot-${i}`, spec.assembledPos[0], spec.assembledPos[2], floor, tube * 0.49));
   const across = levels.map((y, i) => pair.map((end, j) =>
@@ -276,7 +276,7 @@ export function steelRack(
   const returns = levels.map((y, i) => pair.map((side, j) =>
     kit.board(`return-${i}-${j}`, `${j ? '右' : '左'}侧托条 ${i + 1}`, [tube, tube, depth - tube * 2],
       [side * columnX, y, 0], finish,
-      { ...sideTravel(side), category: 'rail', material: '炭黑粉末涂层钢', iconKind: 'rail-pair' })));
+      { ...sideTravel(side), explodeOffset: [side * .09, .045, 0], category: 'rail', material: '炭黑粉末涂层钢', iconKind: 'rail-pair' })));
   const fasteners = across.map((pairOfRails, level) => pairOfRails.flatMap((beam, j) => pair.map((side, i) =>
     kit.screw(`screw-${level}-${i}-${j}`, columns[i * 2 + j], beam, beam.spec.assembledPos, 'x', side))));
   return { columns, feet, across, returns, fasteners, columnX, columnZ };

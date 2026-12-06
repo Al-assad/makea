@@ -587,7 +587,7 @@ for (const [i, z] of [-0.18, 0.18].entries()) {
       zero,
       2,
       (p) => createHexScrewGroup(0.032, p.metal, p.socket, p.edge, 0.0048),
-      { ikeaCode: '#105251', screwAxis: 'y', approachOffset: [0, -0.07, 0], explodeOffset: [-0.26, -0.10, Math.sign(z) * 0.06] },
+      { ikeaCode: '#105251', screwAxis: 'y', approachOffset: [0, -0.07, 0], explodeOffset: [-0.26, -0.10 - j * .025, Math.sign(z) * 0.06] },
     );
   }
 }

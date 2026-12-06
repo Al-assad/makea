@@ -3,7 +3,7 @@ import { bekvamModel } from './bekvam';
 import { billyModel } from './billy';
 import { fjallboModel } from './fjallbo';
 import { raskogModel } from './raskog';
-import { createParametricFurnitureModel } from './parametricFactory';
+import { createParametricFurnitureModel, fitExplodeTravel } from './parametricFactory';
 
 /** Eagerly loaded bespoke models used on the LandingHero showcase (zero initial flicker). */
 export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
@@ -11,13 +11,13 @@ export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
   billyModel,
   fjallboModel,
   raskogModel,
-];
+].map(fitExplodeTravel);
 
 /**
  * Lazy-loaded bespoke IKEA 3D models (code-split into separate Rollup chunks).
  * Adding future Wave 3+ bespoke models here keeps the initial bundle slim.
  */
-export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelDefinition>> = {
+const rawLoaders: Record<string, () => Promise<FurnitureModelDefinition>> = {
   alex: () => import('./alex').then((m) => m.alexModel),
   baggebo: () => import('./baggebo').then((m) => m.baggeboModel),
   besta: () => import('./besta').then((m) => m.bestaModel),
@@ -131,6 +131,9 @@ export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelD
   'stockholm-sofa': () => import('./stockholmSofa').then((m) => m.buildStockholmSofa()),
   jattebo: () => import('./jattebo').then((m) => m.buildJattebo()),
 };
+
+export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelDefinition>> =
+  Object.fromEntries(Object.entries(rawLoaders).map(([id, load]) => [id, () => load().then(fitExplodeTravel)]));
 
 /** Ordered list of all handcrafted bespoke model IDs (eager + lazy). */
 export const ALL_BESPOKE_IDS: readonly string[] = [

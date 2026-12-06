@@ -63,7 +63,7 @@ const longRails = signs.map(z => part('B', 'base-long-' + z, '底框长管', 'ra
 const shortRails = signs.map(x => part('C', 'base-short-' + x, '底框短管', 'rail', 'rail-hole', [.016, .016, .462], material,
   [x * xPole, base, 0], [x * .16, -.08, 0], () => [[annulus(.008, .0064, .462).rotateX(q), enamel]]));
 const mat = part('D', 'liner', '防水底垫', 'panel', 'panel-wide', [.731, .038, .497], '涂层聚乙烯',
-  [0, .051, 0], [0, -.13, .15], () => [box(.723, .002, .489, poly), ...signs.flatMap(s => [
+  [0, .051, 0], [0, .085, .16], () => [box(.723, .002, .489, poly), ...signs.flatMap(s => [
     box(.727, .036, .002, hem, [0, .018, s * .246]), box(.002, .036, .493, hem, [s * .364, .018, 0]),
     pipe([-.362, .035, s * .246], [.362, .035, s * .246], .002, enamel),
   ])]);

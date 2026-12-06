@@ -17,7 +17,7 @@ const shelfYs = [0.205, 0.628, 0.985, 1.355];
 const posts = pair.flatMap((side, i) => pair.map((end, j) => kit.board(
   `post-${i}-${j}`, `${i ? '右' : '左'}${j ? '前斜' : '后直'}立柱`,
   [POST, H - FOOT, POST], [side * x, centerY, 0], white, {
-    ...sideTravel(side), category: 'frame', iconKind: 'leg',
+    ...sideTravel(side), explodeOffset: [side * .18, 0, end * .08], category: 'frame', iconKind: 'leg',
     tip: '后柱竖直，前柱向上收窄。',
   }, 0, undefined, {
     outline: [
@@ -43,7 +43,7 @@ const topRails = pair.map((side, i) => {
   const zFront = (y: number) => postZ(1, y) - POST / 2;
   const centerZ = (front + rear) / 2;
   return kit.board(`cap-${i}`, '侧架顶部短横管', [POST, POST, front - rear - POST],
-    [side * x, H - POST / 2, centerZ], white, { ...sideTravel(side), category: 'rail' }, 0, undefined, {
+    [side * x, H - POST / 2, centerZ], white, { ...sideTravel(side), explodeOffset: [side * .18, .12, 0], category: 'rail' }, 0, undefined, {
       outline: [[-POST/2, rear + POST/2 - centerZ], [POST/2, rear + POST/2 - centerZ],
         [POST/2, zFront(H) - centerZ], [-POST/2, zFront(H - POST) - centerZ]],
       rotation: new THREE.Euler(0, 0, Math.PI / 2),

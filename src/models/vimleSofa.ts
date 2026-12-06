@@ -147,7 +147,7 @@ const clips=[-.265,.290].map((z,i)=>part('C','link-'+i,'模块联接扣','72 mm'
 assemble(clips,'扣住模块连接片','click-latch','让接缝两端的扣片跨过相邻框档并压紧。','抬起两枚扣片，释放模块。',
   '连接前让两座框平齐。','扣片横跨两个模块之间的接缝。');
 const backs=[mainX,chaiseX].map((x,i)=>part(i?'E':'D','rear-'+i,i?'贵妃榻后围':'双人座后围',i?'71 × 65 cm':'141 × 65 cm','frame','back-panel',
-  [x,.472,-.394],[i?.79:-.64,.085,.011],[quarter,0,0],[0,.16,-.25],surfaceModel(()=>[
+  [x,.472,-.394],[i?.79:-.64,.085,.011],[quarter,0,0],[x*.14,.16,-.25],surfaceModel(()=>[
     {geo:new RoundedBoxGeometry(i?.706:1.405,.655,.152,6,.031),surface:'linen'},
     ...sides.map(s=>box(.046,.141,.014,[s*(i?.292:.638),-.219,.077],'metal'))
   ])));
@@ -191,7 +191,7 @@ for(const piston of [false,true]){
   const ps=sides.map((s,i)=>{
     const rest=strut(s,0),opened=strut(s,angle);
     const item=part(piston?'J':'I',(piston?'rod-':'barrel-')+s,piston?'阻尼活塞杆':'阻尼缸体',piston?'26 cm':'29 cm','hardware','rail-hole',
-      piston?rest.to:rest.from,[-.15+i*.16,.012,piston?2.33:1.67],[quarter,0,0],[s*.12,.065,.04],surfaceModel(()=>[
+      piston?rest.to:rest.from,[-.15+i*.16,.012,piston?2.33:1.67],[quarter,0,0],[s*.12,.065+(piston?.13*Math.cos(rest.rotation[0]):0),.04+(piston?.13*Math.sin(rest.rotation[0]):0)],surfaceModel(()=>[
         tube([0,0,0],[0,piston?-.255:.29,0],piston?.0045:.009,piston?'metal':'rubber'),
         tube([-.014,0,0],[.014,0,0],.010,'metal'),box(.022,.025,.020,[0,piston?-.014:.014,0],'metal')
       ]),{assembledRot:rest.rotation,material:'钢制阻尼组件'});
@@ -202,7 +202,7 @@ for(const piston of [false,true]){
 }
 for(const step of steps.slice(openFrom))step.partOverrides={...openPoses};
 const seats=[-.707,-.003].map((x,i)=>part('K','seat-'+i,'标准座垫','70 × 69 cm','panel','panel-wide',[x,.398,.120],
-  [-1.05+i*.76,.106,.81],zero,[0,.185,.12],surfaceModel(()=>cushion(.701,.142,.685))));
+  [-1.05+i*.76,.106,.81],zero,[x*.14,.185,.12],surfaceModel(()=>cushion(.701,.142,.685))));
 assemble(seats,'放入双人座垫','snap','并排放好两块方座垫，使前沿齐平。','从前缘托起座垫。',
   '双手握住垫底。','两块方垫共用左侧弹簧模块。');
 steps[steps.length-1].partOverrides={...openPoses};
@@ -211,7 +211,7 @@ const long=part('L','long-seat','贵妃榻长座垫','70 × 144 cm','panel','pan
 assemble([long],'闭合储物盖，放好长座垫','snap','水平放下盖板，再将长座垫沿箱体前后对齐。','取走长垫，握住拉带掀起储物盖。',
   '放下盖板前确认箱沿没有手指或布料。','长垫随整块盖板掀开。');
 const pillows=[-.707,-.003,chaiseX].map((x,i)=>part('M','pillow-'+i,'方形靠垫','70 × 41 cm','panel','panel-tall',[x,.622,-.247],
-  [-1.44+i*.74,.105,1.39],zero,[0,.24,-.14],surfaceModel(()=>cushion(.700,.149,.406)),{assembledRot:[1.408,0,0]}));
+  [-1.44+i*.74,.105,1.39],zero,[x*.15,.24,-.14],surfaceModel(()=>cushion(.700,.149,.406)),{assembledRot:[1.408,0,0]}));
 assemble(pillows,'整理三块靠垫','snap','按座位宽度放好靠垫，让背面贴住相应模块的后围。','托住靠垫两侧移开。',
   '请从软垫底部承托，避免牵拉拉链。','三块靠垫横向对齐。');
 const parts=entries.map(e=>e.spec);

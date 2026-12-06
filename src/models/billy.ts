@@ -216,7 +216,7 @@ for (const [i, boardPart] of ad.entries()) {
             obj.rotateY(-side * quarter);
           });
           return finalizeBuiltPart(id, cam, false);
-        }, { ikeaCode: '#119030', screwAxis: 'y', approachOffset: [0, camFace * .065, 0], explodeOffset: [0, boardEy + camFace * .07, 0] });
+        }, { ikeaCode: '#119030', screwAxis: 'y', approachOffset: [0, camFace * .065, 0], explodeOffset: [0, boardPart === C ? .035 : boardEy + camFace * .07, 0] });
     }
   }
 }

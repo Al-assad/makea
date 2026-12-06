@@ -143,7 +143,7 @@ export function buildJattebo():FurnitureAssembly {
     inspect(screws[0].assembledPos,'螺帽贴住铰链底板','cam-bolt'),note('确认轴座不晃动后再连接支撑杆。'));
   const rotating=(z:number,y:number,angle:number):Vec3=>[0,hingeY+y*Math.cos(angle)-z*Math.sin(angle),hingeZ+y*Math.sin(angle)+z*Math.cos(angle)];
   const lids=widths.map((w,i)=>add('E','padded-lid-'+i,i?'一座半软包座盖':'单座软包座盖',Math.round(w*100)+' × 74 cm','panel',cloth,'panel-wide',
-    [centers[i],hingeY,hingeZ],[0,.30,.18],[-.86+i*1.33,.018,.02],zero,shape(()=>{
+    [centers[i],hingeY,hingeZ],[centers[i]*.16,.30,.18],[-.86+i*1.33,.018,.02],zero,shape(()=>{
       const z=mid-hingeZ;
       const m:Shape[]=[box(w-.003,.135,depth,[0,.070,z],'cloth',.029),
         box(w-.038,.015,depth-.046,[0,-.005,z],'birch',.006),
@@ -181,7 +181,7 @@ export function buildJattebo():FurnitureAssembly {
   stage('接合伸缩活塞杆','将活塞杆插入支撑筒，球头扣到座盖底面对应的支座。','移除杆端前先托稳座盖。',pistons,'click-latch',
     inspect(opened[pistons[0].id].pos,'活塞杆与阻尼筒保持同一轴线','shelf-pin'),note('手不要伸入铰链和阻尼杆的运动路径。'),{partOverrides:{...lifted(lids),...opened},callouts:[{id:'raised-pistons',text:'G × 4',pos:opened[pistons[0].id].pos,partIds:pistons.map(p=>p.id)}]});
   const backs=widths.map((w,i)=>add('H','padded-back-'+i,'独立软包靠背',Math.round(w*100)+' × 20 × 67 cm','panel',cloth,'back-panel',
-    [centers[i],.375,-.373],[0,.14,-.24],[-.86+i*1.30,.112,1.18],[q,0,0],shape(()=>[
+    [centers[i],.375,-.373],[centers[i]*.16,.14,-.24],[-.86+i*1.30,.112,1.18],[q,0,0],shape(()=>[
       box(w-.003,.67,.202,zero,'cloth',.030),...signs.map(s=>box(.031,.087,.018,[s*(w/2-.095),-.166,.102],'steel'))])));
   stage('缓降座盖，挂好两块靠背','确认支撑杆双端入位，双手引导座盖缓慢降下，再沿座箱后侧挂入靠背。','托住靠背，上提脱离挂点。',backs,'slide-track',
     inspect([centers[0],.37,-.274],'靠背下半部贴合箱体后壁'),note('降盖前确认箱口和盖板之间没有手指。'));

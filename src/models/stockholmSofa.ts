@@ -149,15 +149,15 @@ export function buildStockholmSofa():FurnitureAssembly {
     inspect(fasteners[0].assembledPos,'螺杆沿横向穿入扶手底座','cam-bolt'),note('各处先带入数圈，再交替收紧。'));
   const centers=[-.60,0,.60];
   const seats=centers.map((x,i)=>add('F','seat-'+i,'双滚边座垫','60 × 69 × 15 cm','panel',velvet,'panel-wide',
-    [x,.369,.085],[0,.22,.16],[-.84+i*.83,.078,.94],zero,shape(()=>cushion(.601,.151,.686))));
+    [x,.369,.085],[x*.17,.22,.16],[-.84+i*.83,.078,.94],zero,shape(()=>cushion(.601,.151,.686))));
   for(const [i,seat] of seats.entries())stage('放入'+['左','中','右'][i]+'座垫','拉链朝后，将座垫压平在承托布上。','托起座垫前缘，再从围背中取出。',[seat],'snap',
     inspect([seat.assembledPos[0],.39,.397],'前侧双滚边同高'),note('坐垫四周留出自然回弹空间。'));
   const backs=centers.map((x,i)=>add('G','back-cushion-'+i,'松软靠垫','60 × 38 × 17 cm','panel',velvet,'back-panel',[x,.596,-.209],
-    [0,.20,-.09],[-.84+i*.83,.089,1.94],zero,shape(()=>cushion(.597,.170,.384)),{assembledRot:[-q-.16,0,0]}));
+    [x*.17,.20,-.09],[-.84+i*.83,.089,1.94],zero,shape(()=>cushion(.597,.170,.384)),{assembledRot:[-q-.16,0,0]}));
   stage('整理三只靠垫','把拉链放在下方，将三只靠垫略向后倾，沿围背拍匀。','由上缘向前托起靠垫。',backs,'snap',
     inspect([0,.60,-.244],'靠垫背面沿软壳轻靠'),note('保持三只靠垫接缝与座位对齐。'));
   const rounds=signs.map((s,i)=>add('H','bolster-'+i,'圆形筒抱枕','Ø 16 × 31 cm','panel',velvet,'panel',
-    [s*.803,.508,.073],[s*.09,.21,.15],[1.47,.081,-.25+i*.46],zero,shape(()=>{
+    [s*.803,.508,.073],[s*.13,.27,.15],[1.47,.081,-.25+i*.46],zero,shape(()=>{
       const m:Shape[]=[{geo:new T.CylinderGeometry(.079,.079,.293,64).rotateX(q),finish:'cloth'}];
       for(const z of signs)m.push({geo:new T.SphereGeometry(1,40,20).scale(.079,.079,.013).translate(0,0,z*.146),finish:'cloth'},
         {geo:new T.TorusGeometry(.078,.0018,8,64).translate(0,0,z*.146),finish:'welt'},

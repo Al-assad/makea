@@ -111,7 +111,7 @@ export function buildGlostadSofa(): FurnitureAssembly {
     }));
   // Two diagonal folds in each stamped corner tie its steel side runner to the wooden cross rail.
   const plates = signs.flatMap(s => signs.map(f => part('D', 'bracket-' + s + f, '框角连接座', 'hardware', 'wall-bracket',
-    [.077, .048, .071], '冲压钢', [s * .515, .214, f * .293], [s * .13, -.09, f * .10], () => {
+    [.077, .048, .071], '冲压钢', [s * .515, .214, f * .293], [s * .13, -.037, f * .10], () => {
       const outline = new THREE.Shape();
       outline.moveTo(-.036, -.033); outline.lineTo(.036, -.033); outline.lineTo(.036, .011); outline.lineTo(.012, .033); outline.lineTo(-.036, .033); outline.closePath();
       for (const [x, z] of [[-.019, -.018], [.016, -.015], [0, .01]])
