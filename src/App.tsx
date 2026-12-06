@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AssemblyWorkbench } from './components/AssemblyWorkbench';
 import { CatalogHome } from './components/CatalogHome';
 import { LandingHero } from './components/LandingHero';
-import type { AppMode, ViewMode } from './types/furniture';
+import type { AppMode, FurnitureModelDefinition, ViewMode } from './types/furniture';
 import { IKEA_CATALOG } from './data/ikeaCatalog';
 import {
   DEFAULT_FURNITURE_ID,
   FURNITURE_MODEL_MAP,
   FURNITURE_MODELS,
-  getFurnitureModelById,
+  getFlagshipSwitcherModels,
+  getLoadedFurnitureModelById,
+  isKnownFurnitureId,
+  loadFurnitureModelById,
 } from './models';
 import { useLocale } from './i18n';
 import { localizeModel } from './i18n/localizeModel';
@@ -35,10 +38,8 @@ function parseHashRoute(): RouteState {
     return { view: 'catalog', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
   }
   const [segment, id, modeSeg] = hash.split('/');
-  const model = segment === 'studio' && id ? getFurnitureModelById(id, IKEA_CATALOG) : undefined;
-  if (model) {
-    const mode: AppMode = modeSeg === 'guide' || modeSeg === 'build' ? modeSeg :
-      modeSeg === 'unpack' && model.prepGuide ? 'unpack' : 'inspect';
+  if (segment === 'studio' && id && isKnownFurnitureId(id, IKEA_CATALOG)) {
+    const mode: AppMode = modeSeg === 'guide' || modeSeg === 'build' || modeSeg === 'unpack' ? modeSeg : 'inspect';
     return { view: 'workbench', modelId: id, mode };
   }
   return { view: 'landing', modelId: DEFAULT_FURNITURE_ID, mode: 'build' };
@@ -122,21 +123,47 @@ export function App() {
   const enterCatalog = useCallback(() => navigate('#/catalog'), [navigate]);
   const backToLanding = useCallback(() => navigate('#/'), [navigate]);
   const enterWorkbench = useCallback((modelId: string, mode: AppMode) => {
-    const model = getFurnitureModelById(modelId, IKEA_CATALOG) ?? FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID];
+    const targetId = isKnownFurnitureId(modelId, IKEA_CATALOG) ? modelId : DEFAULT_FURNITURE_ID;
     const validMode = mode === 'unpack' ? 'inspect' : mode;
-    navigate(`#/studio/${model.meta.id}/${validMode}`);
+    navigate(`#/studio/${targetId}/${validMode}`);
   }, [navigate]);
 
-  const rawWorkbenchModel = useMemo(() => {
-    if (route.view !== 'workbench') return null;
-    return (
-      getFurnitureModelById(route.modelId, IKEA_CATALOG) ??
-      FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID]
-    );
+  const [loadedWorkbenchModel, setLoadedWorkbenchModel] = useState<FurnitureModelDefinition | null>(() =>
+    route.view === 'workbench' ? getLoadedFurnitureModelById(route.modelId, IKEA_CATALOG) : null,
+  );
+
+  useEffect(() => {
+    if (route.view !== 'workbench') {
+      setLoadedWorkbenchModel(null);
+      return;
+    }
+    const immediate = getLoadedFurnitureModelById(route.modelId, IKEA_CATALOG);
+    if (immediate) {
+      setLoadedWorkbenchModel(immediate);
+      return;
+    }
+    let alive = true;
+    loadFurnitureModelById(route.modelId, IKEA_CATALOG)
+      .then((model) => {
+        if (!alive) return;
+        setLoadedWorkbenchModel(model ?? FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID]);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setLoadedWorkbenchModel(FURNITURE_MODEL_MAP[DEFAULT_FURNITURE_ID]);
+      });
+    return () => {
+      alive = false;
+    };
   }, [route.view, route.modelId]);
 
+  const rawWorkbenchModel = route.view === 'workbench' ? loadedWorkbenchModel : null;
+
   const activeWorkbenchModel = useMemo(() => rawWorkbenchModel && localizeModel(rawWorkbenchModel, locale), [rawWorkbenchModel, locale]);
-  const localizedModels = useMemo(() => FURNITURE_MODELS.map((model) => localizeModel(model, locale)), [locale]);
+  const localizedModels = useMemo(
+    () => getFlagshipSwitcherModels(IKEA_CATALOG).map((model) => localizeModel(model, locale)),
+    [locale],
+  );
 
   const previewModels = useMemo(
     () => LANDING_MODEL_IDS.map((id) => localizeModel(FURNITURE_MODEL_MAP[id], locale)),
@@ -150,12 +177,15 @@ export function App() {
     if (next) soundEngine.playUiPress();
   }, [soundOn]);
 
-  if (route.view === 'workbench' && activeWorkbenchModel) {
+  if (route.view === 'workbench') {
+    if (!activeWorkbenchModel) {
+      return <div className="paper-workbench" aria-busy="true" />;
+    }
     return (
       <AssemblyWorkbench
         model={activeWorkbenchModel}
         allModels={localizedModels}
-        initialMode={route.mode}
+        initialMode={route.mode === 'unpack' && !activeWorkbenchModel.prepGuide ? 'inspect' : route.mode}
         viewMode={viewMode}
         onChangeViewMode={changeViewMode}
         onModeChange={(mode) => enterWorkbench(activeWorkbenchModel.meta.id, mode)}

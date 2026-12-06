@@ -4,7 +4,7 @@ import {
   createDowelGroup, createHexScrewGroup, createRoundedRectShape, createStudioMaterialPalette, finalizeBuiltPart,
 } from '../three/materials';
 import type { BuiltPartObject, FurnitureModelDefinition, PartPose, PartSpec, PrepGuide, StepSpec, StageCallout, UnpackChecklistItem, Vec3 } from '../types/furniture';
-import { buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import { buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './panelGeometry';
 
 const shaftRadius = 0.004;
 const lockHeadRadius = 0.0068;

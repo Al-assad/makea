@@ -77,6 +77,10 @@ const nouns = readRows(`
 亚麻靠背软垫|Linen back cushion|リネン背クッション|리넨 등받이 쿠션|Leinenrückenkissen|Ryggdyna i linne
 右扶手|Right armrest|右アームレスト|오른쪽 팔걸이|Rechte Armlehne|Höger armstöd
 左扶手|Left armrest|左アームレスト|왼쪽 팔걸이|Linke Armlehne|Vänster armstöd
+五星脚架底座|5-star caster base|5本脚キャスターベース|5발 바퀴 베이스|5-Stern-Fußkreuz mit Rollen|5-stjärnigt underrede med hjul
+气压升降柱|Gas-lift cylinder|ガスシリンダー|가스 리프트 실린더|Gasdruckfeder|Gascylinder
+座下连接板|Under-seat mounting plate|座面下の取付プレート|좌판 하부 고정판|Sitz-Montageplatte|Fästplatta under sits
+脚踏支撑环|Footrest ring|フットレストリング|발받침 링|Fußstützenring|Fotstödsring
 `);
 
 function displayPartName(source: string, enName: string, i: number) {
@@ -156,6 +160,8 @@ const guides = readRows(`
 装右侧滑轨板|Fit the right runner panel|右のレール付き側板を取り付ける|오른쪽 레일 측판 끼우기|Die rechte Schienenseite einsetzen|Sätt dit högersidan med skenor
 摆放左侧腿架|Position the left leg frame|左の脚フレームを置く|왼쪽 다리 프레임 놓기|Das linke Beingestell aufstellen|Placera vänster benstomme
 对齐右侧腿架|Align the right leg frame|右の脚フレームを合わせる|오른쪽 다리 프레임 맞추기|Das rechte Beingestell ausrichten|Rikta in höger benstomme
+摆稳五星脚架底座|Position the 5-star caster base;Place the 5-star base flat on the floor and check all five castors.;Lift the seat clear and pack the 5-star base separately.;Roll the base lightly to confirm every castor turns freely.|5本脚キャスターベースを置く;5本脚ベースを床に平らに置き、5つのキャスターを確認します。;座面を外し、5本脚ベースを単独で包みます。;軽く動かして全てのキャスターが滑らかに回るか確認します。|5발 바퀴 베이스 놓기;5발 베이스를 바닥에 평평하게 놓고 바퀴 다섯 개를 확인하세요.;좌판을 분리한 뒤 5발 베이스를 따로 포장하세요.;가볍게 굴려 바퀴가 부드럽게 도는지 확인하세요.|5-Stern-Fußkreuz aufstellen;Stelle das Fußkreuz eben auf den Boden und prüfe alle fünf Rollen.;Hebe den Sitz ab und verpacke das Fußkreuz separat.;Rolle das Gestell leicht an, um alle Rollen zu prüfen.|Placera det 5-stjärniga underredet;Ställ underredet plant på golvet och kontrollera alla fem hjul.;Lyft av sitsen och packa underredet separat.;Rulla underredet lätt för att kontrollera att hjulen snurrar fritt.
+插入气压升降柱|Insert the gas-lift cylinder;Drop the wide end of the gas cylinder straight into the centre hub.;Hold the base steady and separate the gas cylinder straight out.;The taper locks automatically—no lubricant is needed.|ガスシリンダーを差し込む;ガスシリンダーの太い方をベース中央の穴にまっすぐ入れます。;ベースを押さえ、ガスシリンダーをまっすぐ抜きます。;テーパー構造で固定されるため潤滑剤は不要です。|가스 리프트 실린더 끼우기;가스 실린더의 굵은 쪽을 베이스 중앙 구멍에 똑바로 끼우세요.;베이스를 잡고 실린더를 수직으로 분리하세요.;테이퍼 구조로 고정되므로 윤활유가 필요 없습니다.|Gasdruckfeder einsetzen;Stecke das breite Ende der Gasdruckfeder gerade in die Mittelöffnung.;Halte das Fußkreuz fest und ziehe die Feder gerade heraus.;Der Konus klemmt selbsttätig – kein Schmiermittel nötig.|Sätt i gascylindern;För ner gascylinderns breda ände rakt i mitthålet.;Håll i underredet och dra loss gascylindern rakt upp.;Konan låser av sig själv – inget smörjmedel behövs.
 `);
 
 const phrases = readRows(`
@@ -180,6 +186,16 @@ const phrases = readRows(`
 工具替代|Use the size specified in the product instructions.|製品の説明書に記載されたサイズをお使いください。|제품 설명서에 표시된 규격을 사용하세요.|Verwende die in der Produktanleitung angegebene Größe.|Använd storleken som anges i produktens monteringsanvisning.
 空地|Clear the work area.|作業スペースを確保します。|조립 공간을 확보하세요.|Schaffe Platz zum Montieren.|Frigör plats för monteringen.
 人数|Get help with large panels.|大きな板は2人で持ちます。|큰 패널은 두 사람이 들어요.|Hebe große Platten zu zweit.|Var två när ni lyfter stora skivor.
+十字螺丝刀|Phillips screwdriver|プラスドライバー|십자 드라이버|Kreuzschlitzschraubendreher|Kryssmejsel
+内六角扳手（盒内附赠）|Allen key (included)|六角レンチ（付属）|육각 렌치 (동봉)|Innensechskantschlüssel (enthalten)|Insexnyckel (medföljer)
+橡胶槌或小铁锤|Rubber mallet or hammer|ゴムハンマーまたは金づち|고무망치 또는 망치|Gummihammer oder Hammer|Gummiklubba eller hammare
+徒手旋紧即可|Hand-tighten (no tools needed)|工具不要（手締め）|공구 불필요 (손조임)|Von Hand festziehen|Dra åt för hand
+铺地纸箱/软垫|Cardboard or blanket|段ボールまたは毛布|골판지 또는 담요|Karton oder Decke|Kartong eller filt
+1 人|1 person|1人|1명|1 Person|1 person
+1–2 人（立起或抬面板时建议两人）|1–2 people (2 recommended for lifting)|1〜2人（立てる際は2人推奨）|1~2명 (세울 때 2명 권장)|1–2 Personen (zu zweit aufrichten)|1–2 personer (två rekommenderas vid lyft)
+1.5 × 1.5 米空地|1.5 × 1.5 m clear floor|1.5 × 1.5 m のスペース|1.5 × 1.5 m 공간|1,5 × 1,5 m freie Fläche|1,5 × 1,5 m fri golvyta
+2 × 1.5 米空地|2 × 1.5 m clear floor|2 × 1.5 m のスペース|2 × 1.5 m 공간|2 × 1,5 m freie Fläche|2 × 1,5 m fri golvyta
+3 × 2 米空地|3 × 2 m clear floor|3 × 2 m のスペース|3 × 2 m 공간|3 × 2 m freie Fläche|3 × 2 m fri golvyta
 `);
 
 const aliases: Record<string, string> = {
@@ -291,20 +307,22 @@ export function localizeParametricModel(model: FurnitureModelDefinition, locale:
     }),
     prepGuide: prep && {
       ...prep,
-      floorSpace: localizedString(prep.floorSpace, phrase('空地', i))!,
-      people: localizedString(prep.people, phrase('人数', i))!,
+      floorSpace: phrases.get(prep.floorSpace)?.[i] ?? localizedString(prep.floorSpace, phrase('空地', i))!,
+      people: phrases.get(prep.people)?.[i] ?? localizedString(prep.people, phrase('人数', i))!,
       notInBoxNote: localizedString(prep.notInBoxNote, undefined),
       tools: prep.tools.map((tool) => ({
-        ...tool, name: localizedString(tool.name, phrase('工具', i))!,
+        ...tool,
+        name: phrases.get(tool.name)?.[i] ?? localizedString(tool.name, phrase('工具', i))!,
         workaround: localizedString(tool.workaround, phrase('工具替代', i))!,
       })),
       checklist: prep.checklist.map((row) => ({
         ...row,
-        name: localizedString(row.name, partById.get(row.partIds[0])?.name ?? phrase('零件', i))!,
+        name: displayPartName(row.name, partById.get(row.partIds[0])?.enName ?? '', i),
         spec: localizedString(row.spec, '')!,
       })),
       unpackCallouts: prep.unpackCallouts.map((callout) => ({
-        ...callout, text: localizedString(callout.text, callout.partIds?.[0] && partById.get(callout.partIds[0])?.name) ?? callout.id,
+        ...callout,
+        text: localizedString(callout.text, callout.partIds?.[0] && partById.get(callout.partIds[0])?.name) ?? callout.id,
         sub: localizedString(callout.sub, undefined),
       })),
     },

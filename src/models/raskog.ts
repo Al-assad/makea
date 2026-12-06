@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPanelGeometry, rectangularOutline } from './lack';
+import { createPanelGeometry, rectangularOutline } from './panelGeometry';
 import {
   createBeveledBoard,
   createHexScrewGroup,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCamLockGroup, createDowelGroup, createStudioMaterialPalette, finalizeBuiltPart, type StudioMaterialPalette } from '../three/materials';
-import { buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import { buildPanelPart, createPanelGeometry, rectangularOutline, type PanelBore } from './panelGeometry';
 import type { BuildTask, BuiltPartObject, FurnitureModelDefinition, PartPose, PartSpec, PrepGuide, StepNeedItem, StepSpec, UnpackChecklistItem, Vec3 } from '../types/furniture';
 
 const W = .8, H = 2.02, D = .28, thickness = .018, half = thickness / 2;

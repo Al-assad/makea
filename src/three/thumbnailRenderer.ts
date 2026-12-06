@@ -249,7 +249,7 @@ export function getCachedModelThumbnail(id: string): string | undefined {
 
 export function requestModelThumbnail(
   id: string,
-  getModel: () => FurnitureModelDefinition | undefined,
+  getModel: () => FurnitureModelDefinition | Promise<FurnitureModelDefinition | undefined> | undefined,
 ): Promise<string> {
   const existing = thumbCache.get(id);
   if (existing) return Promise.resolve(existing);
@@ -258,10 +258,23 @@ export function requestModelThumbnail(
   if (inflight) return inflight;
 
   const promise = new Promise<string>((resolve) => {
-    pendingQueue.push({ id, getModel, resolve });
-    if (!rafScheduled) {
-      rafScheduled = true;
-      requestAnimationFrame(flushBatch);
+    const enqueue = (resolvedModel: FurnitureModelDefinition | undefined) => {
+      pendingQueue.push({ id, getModel: () => resolvedModel, resolve });
+      if (!rafScheduled) {
+        rafScheduled = true;
+        requestAnimationFrame(flushBatch);
+      }
+    };
+    const maybeModel = getModel();
+    if (maybeModel && typeof (maybeModel as Promise<FurnitureModelDefinition | undefined>).then === 'function') {
+      (maybeModel as Promise<FurnitureModelDefinition | undefined>)
+        .then(enqueue)
+        .catch(() => {
+          inflightMap.delete(id);
+          resolve('');
+        });
+    } else {
+      enqueue(maybeModel as FurnitureModelDefinition | undefined);
     }
   });
   inflightMap.set(id, promise);

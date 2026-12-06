@@ -1,19 +1,5 @@
 import type { FurnitureModelDefinition, PartSpec } from '../types/furniture';
 import type { ModelLocalePatch, NonSourceLocale } from './types';
-import { bekvamModel } from '../models/bekvam';
-import { lackModel } from '../models/lack';
-import { eketModel } from '../models/eket';
-import { kallaxModel } from '../models/kallax';
-import { alexModel } from '../models/alex';
-import { poangModel } from '../models/poang';
-import { fjallboModel } from '../models/fjallbo';
-import { vittsjoModel } from '../models/vittsjo';
-import { raskogModel } from '../models/raskog';
-import { lerbergModel } from '../models/lerberg';
-import { trofastModel } from '../models/trofast';
-import { ivarModel } from '../models/ivar';
-import { malmModel } from '../models/malm';
-import { bestaModel } from '../models/besta';
 
 type Row = readonly [string, string, string, string, string];
 const languages = ['en', 'ja', 'ko', 'de', 'sv'] as const;
@@ -574,7 +560,6 @@ const release: Record<string, Record<number, Row>> = {
 for (const index of [3, 4, 5, 6]) release.alex[index] = release.alex[2];
 for (const index of [14, 17, 20]) release.malm[index] = release.malm[11];
 
-const modelList = [bekvamModel, lackModel, eketModel, kallaxModel, alexModel, poangModel, fjallboModel, vittsjoModel, raskogModel, lerbergModel, trofastModel, ivarModel, malmModel, bestaModel];
 const categories: Record<string, Row> = {
   stool: ['Stools', 'スツール', '스툴', 'Hocker', 'Pallar'], table: ['Tables', 'テーブル', '테이블', 'Tische', 'Bord'], storage: ['Storage', '収納家具', '수납', 'Aufbewahrung', 'Förvaring'],
   shelf: ['Shelving', 'シェルフ', '선반', 'Regale', 'Hyllor'], chair: ['Seating', 'チェア', '의자', 'Sitzmöbel', 'Sittmöbler'], desk: ['Desks', 'デスク', '책상', 'Schreibtische', 'Skrivbord'],
@@ -633,6 +618,39 @@ function makePatch(model: FurnitureModelDefinition, locale: NonSourceLocale): Mo
     }, steps, buildTasks: tasks, parts, resolvePart: key => parts[key]
   };
 }
-export const FLAGSHIP_LOCALES: Record<string, Record<NonSourceLocale, ModelLocalePatch>> = Object.fromEntries(modelList.map(m => [m.meta.id, {
-  en: makePatch(m, 'en'), ja: makePatch(m, 'ja'), ko: makePatch(m, 'ko'), de: makePatch(m, 'de'), sv: makePatch(m, 'sv'),
-}]));
+const patchCache = new Map<string, ModelLocalePatch | null>();
+
+export function getFlagshipLocalePatch(
+  model: FurnitureModelDefinition,
+  locale: NonSourceLocale,
+): ModelLocalePatch | undefined {
+  const id = model.meta.id;
+  if (!profiles[id] || !stageText[id]) return undefined;
+  const cacheKey = `${id}:${locale}:${model.parts.length}:${model.parts[0]?.id ?? 'stub'}`;
+  if (patchCache.has(cacheKey)) return patchCache.get(cacheKey) ?? undefined;
+  if (model.parts.length === 0) {
+    const i = languages.indexOf(locale);
+    const profile = profiles[id];
+    const stubPatch: ModelLocalePatch = {
+      meta: {
+        ...(id === 'eket' ? { dimensions: '35 × 35 × 35 cm (' + ['cabinet body', '本体', '몸체', 'Korpus', 'stomme'][i] + ')' } : {}),
+        cnName: profile.name[i],
+        subtitle: profile.finish[i],
+        materialSummary: profile.materials[i],
+        tagline: profile.tagline[i],
+        categoryLabel: categories[model.meta.category][i],
+      },
+    };
+    patchCache.set(cacheKey, stubPatch);
+    return stubPatch;
+  }
+  try {
+    const patch = makePatch(model, locale);
+    patchCache.set(cacheKey, patch);
+    return patch;
+  } catch {
+    // Parametric fallback for a lazy-loading bespoke ID: let parametricLocale handle it.
+    patchCache.set(cacheKey, null);
+    return undefined;
+  }
+}

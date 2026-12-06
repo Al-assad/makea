@@ -22,7 +22,12 @@ import type { LocalizedCatalogItem } from '../i18n/types';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
 import { ScaleSlider } from './ScaleSlider';
-import { getFurnitureModelById, resolveFurnitureModel } from '../models';
+import {
+  getFurnitureModelById,
+  getLoadedFurnitureModelById,
+  loadFurnitureModel,
+  loadFurnitureModelById,
+} from '../models';
 import {
   getCachedModelThumbnail,
   requestModelThumbnail,
@@ -78,7 +83,7 @@ const CrateTile: React.FC<{
     const el = tileRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       let alive = true;
-      requestModelThumbnail(targetId, () => resolveFurnitureModel(item)).then((url) => {
+      requestModelThumbnail(targetId, () => loadFurnitureModel(item)).then((url) => {
         if (alive && url) setThumbUrl(url);
       });
       return () => {
@@ -91,7 +96,7 @@ const CrateTile: React.FC<{
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           observer.disconnect();
-          requestModelThumbnail(targetId, () => resolveFurnitureModel(item)).then((url) => {
+          requestModelThumbnail(targetId, () => loadFurnitureModel(item)).then((url) => {
             if (alive && url) setThumbUrl(url);
           });
         }
@@ -178,10 +183,26 @@ export const CatalogHome: React.FC<CatalogHomeProps> = ({
   const shelfGridRef = useRef<HTMLDivElement | null>(null);
   const completedSet = useMemo(() => new Set(completedIds), [completedIds]);
 
-  const rawFeaturedModel = useMemo(
-    () => getFurnitureModelById(featuredId, catalog) ?? flagshipModels[0],
-    [featuredId, catalog, flagshipModels],
+  const [rawFeaturedModel, setRawFeaturedModel] = useState<FurnitureModelDefinition>(
+    () => getLoadedFurnitureModelById(featuredId, catalog) ?? getFurnitureModelById(featuredId, catalog) ?? flagshipModels[0],
   );
+
+  useEffect(() => {
+    const immediate = getLoadedFurnitureModelById(featuredId, catalog);
+    if (immediate) {
+      setRawFeaturedModel(immediate);
+      return;
+    }
+    const fallback = getFurnitureModelById(featuredId, catalog);
+    if (fallback) setRawFeaturedModel(fallback);
+    let alive = true;
+    loadFurnitureModelById(featuredId, catalog).then((loaded) => {
+      if (alive && loaded) setRawFeaturedModel(loaded);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [featuredId, catalog]);
 
   const featuredModel = useMemo(() => localizeModel(rawFeaturedModel, locale), [rawFeaturedModel, locale]);
   const localizedCatalog = useMemo(() => catalog.map((item) => localizeCatalogItem(item, locale)), [catalog, locale]);

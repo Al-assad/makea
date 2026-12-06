@@ -1,48 +1,84 @@
 import type { FurnitureModelDefinition, IkeaCatalogItem } from '../types/furniture';
-import { alexModel } from './alex';
 import { bekvamModel } from './bekvam';
-import { bestaModel } from './besta';
 import { billyModel } from './billy';
-import { eketModel } from './eket';
 import { fjallboModel } from './fjallbo';
-import { ivarModel } from './ivar';
-import { kallaxModel } from './kallax';
-import { lackModel } from './lack';
-import { lerbergModel } from './lerberg';
-import { malmModel } from './malm';
-import { poangModel } from './poang';
 import { raskogModel } from './raskog';
-import { trofastModel } from './trofast';
-import { vittsjoModel } from './vittsjo';
 import { createParametricFurnitureModel } from './parametricFactory';
 
-/** All individually handcrafted bespoke IKEA 3D models (15 total) */
-export const FURNITURE_MODELS: FurnitureModelDefinition[] = [
+/** Eagerly loaded bespoke models used on the LandingHero showcase (zero initial flicker). */
+export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
   bekvamModel,
-  lackModel,
-  eketModel,
-  kallaxModel,
   billyModel,
-  alexModel,
-  poangModel,
-  ivarModel,
   fjallboModel,
-  lerbergModel,
-  vittsjoModel,
-  malmModel,
-  bestaModel,
-  trofastModel,
   raskogModel,
 ];
 
+/**
+ * Lazy-loaded bespoke IKEA 3D models (code-split into separate Rollup chunks).
+ * Adding future Wave 3+ bespoke models here keeps the initial bundle slim.
+ */
+export const BESPOKE_MODEL_LOADERS: Record<string, () => Promise<FurnitureModelDefinition>> = {
+  alex: () => import('./alex').then((m) => m.alexModel),
+  besta: () => import('./besta').then((m) => m.bestaModel),
+  eket: () => import('./eket').then((m) => m.eketModel),
+  ivar: () => import('./ivar').then((m) => m.ivarModel),
+  kallax: () => import('./kallax').then((m) => m.kallaxModel),
+  lack: () => import('./lack').then((m) => m.lackModel),
+  lerberg: () => import('./lerberg').then((m) => m.lerbergModel),
+  malm: () => import('./malm').then((m) => m.malmModel),
+  poang: () => import('./poang').then((m) => m.poangModel),
+  trofast: () => import('./trofast').then((m) => m.trofastModel),
+  vittsjo: () => import('./vittsjo').then((m) => m.vittsjoModel),
+};
+
+/** Ordered list of all handcrafted bespoke model IDs (eager + lazy). */
+export const ALL_BESPOKE_IDS: readonly string[] = [
+  'bekvam',
+  'lack',
+  'eket',
+  'kallax',
+  'billy',
+  'alex',
+  'poang',
+  'ivar',
+  'fjallbo',
+  'lerberg',
+  'vittsjo',
+  'malm',
+  'besta',
+  'trofast',
+  'raskog',
+];
+
+/** Eager flagship models available synchronously at boot. */
+export const FURNITURE_MODELS: FurnitureModelDefinition[] = [...EAGER_BESPOKE_MODELS];
+
+/** Live cache of loaded bespoke models (seeded with eager models, populated on demand). */
 export const FURNITURE_MODEL_MAP: Record<string, FurnitureModelDefinition> = Object.fromEntries(
-  FURNITURE_MODELS.map((model) => [model.meta.id, model]),
+  EAGER_BESPOKE_MODELS.map((model) => [model.meta.id, model]),
 );
 
 export const DEFAULT_FURNITURE_ID = 'bekvam';
 
 const parametricModels = new Map<string, FurnitureModelDefinition>();
+const inflightBespokeLoads = new Map<string, Promise<FurnitureModelDefinition>>();
 
+export function isBespokeModelId(id: string): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, id) ||
+    Object.prototype.hasOwnProperty.call(BESPOKE_MODEL_LOADERS, id)
+  );
+}
+
+export function isKnownFurnitureId(id: string, catalog: IkeaCatalogItem[]): boolean {
+  if (isBespokeModelId(id)) return true;
+  return catalog.some((entry) => entry.id === id || entry.playableModelId === id);
+}
+
+/**
+ * Synchronously resolves a model: returns the bespoke model if already loaded,
+ * otherwise builds & caches the parametric model immediately.
+ */
 export function resolveFurnitureModel(item: IkeaCatalogItem): FurnitureModelDefinition {
   const bespokeId = item.playableModelId ?? item.id;
   if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, bespokeId)) {
@@ -55,8 +91,130 @@ export function resolveFurnitureModel(item: IkeaCatalogItem): FurnitureModelDefi
   return model;
 }
 
+/**
+ * Synchronously gets a model by ID (returns loaded bespoke model or parametric model).
+ */
 export function getFurnitureModelById(id: string, catalog: IkeaCatalogItem[]): FurnitureModelDefinition | null {
   if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, id)) return FURNITURE_MODEL_MAP[id];
   const item = catalog.find((entry) => entry.id === id) ?? catalog.find((entry) => entry.playableModelId === id);
   return item ? resolveFurnitureModel(item) : null;
+}
+
+/**
+ * Returns the model synchronously ONLY if no lazy bespoke chunk is pending.
+ * Returns `null` when a lazy bespoke chunk needs to be fetched via `loadFurnitureModelById`.
+ */
+export function getLoadedFurnitureModelById(id: string, catalog: IkeaCatalogItem[]): FurnitureModelDefinition | null {
+  if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, id)) return FURNITURE_MODEL_MAP[id];
+  if (Object.prototype.hasOwnProperty.call(BESPOKE_MODEL_LOADERS, id)) return null;
+  const item = catalog.find((entry) => entry.id === id) ?? catalog.find((entry) => entry.playableModelId === id);
+  if (!item) return null;
+  const bespokeId = item.playableModelId ?? item.id;
+  if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, bespokeId)) return FURNITURE_MODEL_MAP[bespokeId];
+  if (Object.prototype.hasOwnProperty.call(BESPOKE_MODEL_LOADERS, bespokeId)) return null;
+  return resolveFurnitureModel(item);
+}
+
+function loadBespokeChunk(bespokeId: string): Promise<FurnitureModelDefinition> {
+  if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, bespokeId)) {
+    return Promise.resolve(FURNITURE_MODEL_MAP[bespokeId]);
+  }
+  const existing = inflightBespokeLoads.get(bespokeId);
+  if (existing) return existing;
+
+  const loader = BESPOKE_MODEL_LOADERS[bespokeId];
+  const promise = loader()
+    .then((model) => {
+      FURNITURE_MODEL_MAP[bespokeId] = model;
+      inflightBespokeLoads.delete(bespokeId);
+      return model;
+    })
+    .catch((err) => {
+      inflightBespokeLoads.delete(bespokeId);
+      throw err;
+    });
+  inflightBespokeLoads.set(bespokeId, promise);
+  return promise;
+}
+
+/**
+ * Asynchronously loads a catalog item's model (lazy-loading bespoke chunks on demand,
+ * or resolving parametric models synchronously with zero network overhead).
+ */
+export async function loadFurnitureModel(item: IkeaCatalogItem): Promise<FurnitureModelDefinition> {
+  const bespokeId = item.playableModelId ?? item.id;
+  if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, bespokeId)) {
+    return FURNITURE_MODEL_MAP[bespokeId];
+  }
+  if (Object.prototype.hasOwnProperty.call(BESPOKE_MODEL_LOADERS, bespokeId)) {
+    return loadBespokeChunk(bespokeId);
+  }
+  return resolveFurnitureModel(item);
+}
+
+/**
+ * Asynchronously loads any furniture model by ID (bespoke lazy chunk or parametric).
+ */
+export async function loadFurnitureModelById(
+  id: string,
+  catalog: IkeaCatalogItem[],
+): Promise<FurnitureModelDefinition | null> {
+  if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, id)) {
+    return FURNITURE_MODEL_MAP[id];
+  }
+  if (Object.prototype.hasOwnProperty.call(BESPOKE_MODEL_LOADERS, id)) {
+    return loadBespokeChunk(id);
+  }
+  const item = catalog.find((entry) => entry.id === id) ?? catalog.find((entry) => entry.playableModelId === id);
+  if (!item) return null;
+  return loadFurnitureModel(item);
+}
+
+/**
+ * Lightweight metadata stubs for all bespoke models so the workbench quick-switcher
+ * lists every flagship model without eagerly downloading all bespoke chunks.
+ */
+export function getFlagshipSwitcherModels(catalog: IkeaCatalogItem[]): FurnitureModelDefinition[] {
+  const catalogByKey = new Map<string, IkeaCatalogItem>();
+  for (const entry of catalog) {
+    catalogByKey.set(entry.id, entry);
+    if (entry.playableModelId) catalogByKey.set(entry.playableModelId, entry);
+  }
+  return ALL_BESPOKE_IDS.flatMap((id) => {
+    if (Object.prototype.hasOwnProperty.call(FURNITURE_MODEL_MAP, id)) {
+      return [FURNITURE_MODEL_MAP[id]];
+    }
+    const item = catalogByKey.get(id);
+    if (!item) return [];
+    const stub: FurnitureModelDefinition = {
+      meta: {
+        id,
+        series: item.series,
+        cnName: item.cnName,
+        subtitle: item.categoryLabel,
+        articleNumber: item.articleNumber,
+        category: item.category,
+        categoryLabel: item.categoryLabel,
+        dimensions: item.dimensions,
+        materialSummary: item.material,
+        difficulty: item.difficulty,
+        estimatedMinutes: item.estimatedMinutes,
+        partCount: 0,
+        hardwareCount: 0,
+        tagline: item.summary,
+        swatchHex: item.swatchHex,
+        ikeaUrl: item.ikeaCnUrl,
+        floorRingRadius: 0.5,
+        defaultCameraPos: [1, 1, 1],
+        defaultCameraTarget: [0, 0.3, 0],
+        heroCameraPos: [1, 1, 1],
+        heroCameraTarget: [0, 0.3, 0],
+      },
+      parts: [],
+      steps: [],
+      buildTasks: [],
+      buildParts: () => new Map(),
+    };
+    return [stub];
+  });
 }

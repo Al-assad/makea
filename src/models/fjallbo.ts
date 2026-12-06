@@ -7,7 +7,7 @@ import type {
   BuildInteractionKind, BuildTask, BuiltPartObject, FurnitureMeta, FurnitureModelDefinition,
   PartPose, PartSpec, PrepGuide, StepNeedItem, StepSpec, UnpackChecklistItem, Vec3,
 } from '../types/furniture';
-import { createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import { createPanelGeometry, rectangularOutline, type PanelBore } from './panelGeometry';
 
 type Alignment = 'x' | 'y' | 'z';
 type Sign = -1 | 1;

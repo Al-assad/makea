@@ -1,14 +1,14 @@
 import type { FurnitureModelDefinition, StageCallout } from '../types/furniture';
 import { BILLY_LOCALES } from './billyLocale';
 import { localizeCategory } from './catalogLocale';
-import { FLAGSHIP_LOCALES } from './flagshipLocale';
+import { getFlagshipLocalePatch } from './flagshipLocale';
 import { hasSourceText, localizeParametricModel } from './parametricLocale';
 import type { Locale } from './types';
 
 export function localizeModel(model: FurnitureModelDefinition, locale: Locale): FurnitureModelDefinition {
   if (locale === 'zh-CN') return model;
 
-  const patch = model.meta.id === 'billy' ? BILLY_LOCALES[locale] : FLAGSHIP_LOCALES[model.meta.id]?.[locale];
+  const patch = model.meta.id === 'billy' ? BILLY_LOCALES[locale] : getFlagshipLocalePatch(model, locale);
   const localized = localizeParametricModel(model, locale);
   if (!patch) return localized;
 
