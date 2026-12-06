@@ -135,9 +135,9 @@ const arms:PartSpec[]=[], knobs:PartSpec[]=[];
 for(const side of [-1,1]){
   arms.push(part(side<0?'D':'E','arm-'+side,'panel',side<0?'左薄扶手':'右薄扶手','Slim upholstered arm',
     '67 × 930 × 330 mm','软包木框','panel',[side*.49,.393,.019],zero,[side*.31,.11,0],
-    [side*.81,.039,.95],[0,0,pi/2],draw=>draw(box(.067,.33,.93,.027),cloth)));
+    [side*.81,.039,1.03],[0,0,pi/2],draw=>draw(box(.067,.33,.93,.027),cloth)));
   knobs.push(part('F','knob-'+side,'hardware','侧框手拧旋钮','Threaded arm knob','M8 × 36 mm','钢、尼龙','bolt',
-    [side*.461,.233,.28],[0,0,-side*pi/2],[side*.47,-.08,.12],[side*.13,.019,-.68],zero,draw=>{
+    [side*.461,.233,.28],[0,0,-side*pi/2],[side*.47,-.08,.12],[side*.13,.019,-.59],zero,draw=>{
       draw(new T.CylinderGeometry(.004,.004,.036,18),chrome);
       draw(new T.CylinderGeometry(.018,.017,.009,12),rubber,[0,-.018,0]);
     }));

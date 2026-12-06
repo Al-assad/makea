@@ -113,7 +113,7 @@ const overview:Vec3=[1.6,1.24,1.9], target:Vec3=[0,.43,0];
 const cloth=finish(0xe7d9c1,.99), welt=finish(0xc7b89f,.98);
 const wood=finish(0x644934,.76), steel=finish(0x938e80,.47,.68);
 const frame=part('A','deck','frame','软包座框','Upholstered deck','960 × 800 mm','木框、泡棉','panel',
-  [0,.21,0],zero,[0,.10,0],[-.55,.10,.24],zero,draw=>{
+  [0,.21,0],zero,[0,.10,0],[-.55,.211,.24],zero,draw=>{
     draw(box(.96,.19,.80,.036),cloth);
     for(const x of [-.39,.39]) for(const z of [-.32,.32]) draw(box(.07,.115,.07,.009),wood,[x,-.1525,z]);
   });

@@ -54,7 +54,7 @@ guide('安装桌底横档','将两根横档卡入桌底的定位座。横档两�
 task('定位前后横档',rails,'snap');
 
 const frames=signs.map((side,i)=>part('C','gaming-frame-'+i,'斜梁钢腿架','70 × 61 cm',steel,'leg','panel-tall',
-  [side*.637,.366,deskZ],[side*1.03,.024,-.18],[0,0,quarterTurn],[side*.25,-.10,0],()=>[
+  [side*.637,.366,deskZ],[side*1.10,.024,-.25],[0,0,quarterTurn],[side*.25,-.10,0],()=>[
     member([0,-.331,-.257],[0,.326,-.135],.044,.052,black),
     member([0,-.331,.244],[0,.326,.119],.044,.052,black),
     rounded(.043,.044,.540,[0,.337,0],black),
@@ -168,14 +168,14 @@ function backrest():Piece[] {
   return pieces;
 }
 const back=part('K','racing-backrest','双孔高背靠背','46 × 70 cm','模塑泡棉与涂层骨架','panel','panel-tall',
-  seatSite(0,.448,.172),[.87,.074,-.87],[quarterTurn,0,0],[0,.24,.28],backrest,{assembledRot:chairRot});
+  seatSite(0,.448,.172),[1.13,.108,-1.34],[quarterTurn,0,0],[0,.24,.28],backrest,{assembledRot:chairRot});
 guide('安装高背靠背','让靠背的双孔位于肩部，底部固定耳插入座垫后端接口。','扶住靠背上端，从座后垂直抽出。',
   [back],seatSite(.144,.477,.195),'两侧固定耳同时就位',
   {icon:'protect',text:'拧紧接头前用手扶住靠背。'},'shelf-pin',true,chairView);
 task('接入高背靠背',[back],'snap');
 
 const arms=signs.map((s,i)=>part('L','armrest-'+i,'软垫扶手','24 × 21 cm','钢支架与软质塑料','frame','rail',
-  seatSite(s*.267,.540,0),[.70+i*.15,.044,.31],[0,0,quarterTurn],[s*.26,.13,.15],()=>[
+  seatSite(s*.267,.540,0),[.70+i*.31,.044,.31],[0,0,-s*quarterTurn],[s*.26,.13,.15],()=>[
     rounded(.104,.015,.081,[-s*.047,-.103,0],black),
     member([-s*.004,-.10,0],[0,.095,.015],.025,.055,black),
     rounded(.076,.024,.222,[0,.105,0],'rubber')],{assembledRot:chairRot}));

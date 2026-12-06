@@ -533,7 +533,7 @@ const bracketScrews = sides.map((side, i) =>
       screwAxis: 'y',
       ikeaCode: '#100709',
       stepIndex: 5,
-      unpackPos: [0.24 + i * 0.045, 0.0042, 0.36],
+      unpackPos: [0.24 + i * 0.045, 0.0042, 0.46],
       unpackRot: [quarter, 0, 0],
     },
   ),

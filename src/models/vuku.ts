@@ -109,9 +109,25 @@ function clothGrid(nx: number, ny: number, sample: (u: number, v: number) => Vec
 const cloth: Finish = [0xf2f1e9], zip: Finish = [0xbbbdb5];
 const clothY = .755, frontZ = .25, rollY = 1.224;
 class CoverGroup extends THREE.Group {
-  readonly hanging = new THREE.Group(); readonly packed = new THREE.Group();
-  constructor() { super(); this.packed.rotation.x = -q; this.add(this.hanging, this.packed); }
-  private pose() { const flat = Math.abs(this.rotation.x - q) < .002; this.hanging.visible = !flat; this.packed.visible = flat; }
+  private readonly panels: { mesh: THREE.Mesh; openBox: THREE.Box3; foldedBox: THREE.Box3 }[] = [];
+  addPanel(mesh: THREE.Mesh, openBox: THREE.Box3, foldedBox: THREE.Box3) {
+    mesh.geometry.boundingBox = openBox.clone();
+    this.panels.push({ mesh, openBox, foldedBox });
+    this.add(mesh);
+  }
+  private lastFold = -1;
+
+  private pose() {
+    const fold = THREE.MathUtils.smoothstep(this.rotation.x, 0, q);
+    if (fold === this.lastFold) return;
+    this.lastFold = fold;
+    for (const { mesh, openBox, foldedBox } of this.panels) {
+      mesh.morphTargetInfluences![0] = fold;
+      const box = mesh.geometry.boundingBox!;
+      box.min.lerpVectors(openBox.min, foldedBox.min, fold);
+      box.max.lerpVectors(openBox.max, foldedBox.max, fold);
+    }
+  }
   override updateMatrixWorld(force?: boolean) { this.pose(); super.updateMatrixWorld(force); }
   override updateWorldMatrix(parents: boolean, children: boolean) { this.pose(); super.updateWorldMatrix(parents, children); }
 }
@@ -119,14 +135,31 @@ const cover = part('I', 'canvas', '带双拉链卷门的织物罩', 'panel', 'ba
   [0, clothY, 0], [0, .27, .24], id => {
     const weave = textileWeave();
     const group = new CoverGroup(), meshes: THREE.Mesh[] = [], edges: THREE.LineSegments[] = [];
-    const add = (parent: THREE.Group, [geo, [color, metal]]: Surface, fabric = false) => {
+    const hang = ([geo, [color, metal]]: Surface) => {
+      // Keep the same cloth, hems and zipper throughout the fold. Successive
+      // bands zigzag in depth and rise by one layer in the flat orientation.
+      const rest = geo.getAttribute('position'), packed = rest.clone();
+      for (let i = 0; i < rest.count; i++) {
+        const t = THREE.MathUtils.clamp((rest.getY(i) - (.071 - clothY)) / (ridge - .071), 0, 1);
+        packed.setXYZ(i, rest.getX(i) * .84, -.196 * Math.cos(3 * Math.PI * t),
+          (.5 - t) * .040 + .012 * rest.getZ(i));
+      }
+      geo.computeBoundingBox();
+      const folded = geo.clone();
+      folded.setAttribute('position', packed);
+      folded.computeBoundingBox();
+      folded.computeVertexNormals();
+      geo.morphAttributes.position = [packed];
+      geo.morphAttributes.normal = [folded.getAttribute('normal')];
       const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-        color, map: fabric ? weave : null, roughness: fabric ? .96 : .62,
+        color, map: metal ? null : weave, roughness: metal ? .62 : .96,
         metalness: metal ? .56 : 0, side: THREE.DoubleSide
       }));
-      m.castShadow = m.receiveShadow = true; parent.add(m); meshes.push(m);
+      m.castShadow = m.receiveShadow = true;
+      group.addPanel(m, geo.boundingBox!, folded.boundingBox!);
+      folded.dispose();
+      meshes.push(m);
     };
-    const hang = (p: Surface) => add(group.hanging, p, true);
     const y0 = .071 - clothY, y1 = eave - clothY;
     const sag = (u: number, v: number) => .006 * Math.sin(Math.PI * v) * Math.sin(6 * Math.PI * u) + .004 * Math.sin(3 * Math.PI * v) * Math.sin(Math.PI * u);
     hang([clothGrid(32, 25, (u, v) => [(u - .5) * .732, y0 + (y1 - y0) * v, -.246 + sag(u, v)]), cloth]);
@@ -146,7 +179,6 @@ const cover = part('I', 'canvas', '带双拉链卷门的织物罩', 'panel', 'ba
       const spiral = Array.from({ length: 57 }, (_, i) => { const a = i * .24, r = .008 + i * .00035; return new THREE.Vector3(s * .307, rollY - clothY + r * Math.sin(a), frontZ - .013 + r * Math.cos(a)); });
       hang([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiral), 56, .0012, 6, false), hem]);
     }
-    for (let i = 0;i < 4;i++)add(group.packed, box(.616 - i * .004, .010, .402, cloth, [i % 2 * .004, (i - 1.5) * .009, 0], .004), true);
     return finalizeBuiltPart(id, { group, meshes, edges }, false);
   }, [.63, .046, .42]);
 cover.unpackRot = [q, 0, 0];

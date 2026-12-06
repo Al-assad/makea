@@ -77,7 +77,7 @@ function task(ps: PartSpec[], interaction: BuildInteractionKind, label: string) 
 const frames = sides.map(s => part('A','portal-'+s,'侧框','146 × 71 cm','frame','panel-tall',[s*.695,0,0],[s*1.64,.023,-1.62],[0,quarter,quarter],[s*.34,.08,0],
   surfaceModel(() => [
     beam([0,.018,-.33],[0,1.438,-.33],.04,.05), beam([0,.022,.33],[0,.739,.205],.04,.045),
-    beam([0,.728,-.33],[0,.728,.31],.04,.038), beam([0,.12,-.33],[0,.12,.313],.035,.035),
+    beam([0,.728,-.33],[0,.728,.31],.038,.038), beam([0,.12,-.33],[0,.12,.313],.035,.035),
     beam([0,.754,.205],[0,1.08,-.33],.028,.028),
     ...[-.33,.33].map(z=>box(.044,.021,.054,[0,.0105,z],'rubber')),
     box(.041,.012,.051,[0,1.444,-.33],'rubber')
@@ -85,8 +85,8 @@ const frames = sides.map(s => part('A','portal-'+s,'侧框','146 × 71 cm','fram
 step('铺好两片侧框','将后立柱贴在摊开的纸箱上，两片侧框的搁板连接面朝内。','分开侧框，在涂层之间垫纸。',frames);
 task(frames,'snap','摆正两片侧框');
 
-const rails = [-.33,.25].map((z,i)=>part('B','rail-'+i,'桌面横梁','135 × 4 cm','rail','rail',[0,.725,z],[0,.021,-1.82-i*.10],zero,[0,.12,(i?1:-1)*.24],
-  surfaceModel(()=>[box(1.35,.04,.032), ...sides.map(s=>box(.008,.056,.05,[s*.671,0,0]))])));
+const rails = [-.33,.25].map((z,i)=>part('B','rail-'+i,'桌面横梁','135 × 4 cm','rail','rail',[0,.725,z],[0,.029,-1.82-i*.10],zero,[0,.12,(i?1:-1)*.24],
+  surfaceModel(()=>[box(1.334,.04,.032), ...sides.map(s=>box(.008,.056,.05,[s*.671,0,0]))])));
 step('连接前后横梁','让横梁端面的连接片贴住侧框内面，两端同时落入定位点。','托住横梁，依次从侧框取出。',rails);
 task(rails,'snap','对齐前后横梁');
 
@@ -131,7 +131,7 @@ task(cups,'click-latch','压平杯架翻边');
 
 function shelf(w:number,d:number, brackets:number[], reach:number) {
   return surfaceModel(()=>[box(w,.019,d,zero,'blackBrown'),
-    ...brackets.flatMap(x=>[box(.024,.019,d*.91,[x,-.019,0]),box(.024,.055,.014,[x,-.037,-reach]),
+    ...brackets.flatMap(x=>[box(.024,.019,d*.91,[x,-.019,0]),box(.023,.055,.014,[x,-.037,-reach]),
       beam([x,-.061,-reach],[x,-.021,d*.25],.012,.014)])]);
 }
 const cpu=sides.map((s,i)=>part('G','tower-shelf-'+i,'主机托板','28 × 51 cm','panel','panel-wide',
@@ -164,7 +164,7 @@ task([monitor],'slide-track','沿挂点滑入显示器层板');
 const canopy=part('J','canopy','顶部通长搁板','144 × 30 cm','panel','panel-wide',[0,1.45,-.206],
   [0,.07,1.21],zero,[0,.35,-.08],shelf(1.44,.303,[-.693,.693],.124));
 const speakers=sides.map((s,i)=>part('K','speaker-'+i,'外挑音箱托板','22 × 25 cm','panel','panel-wide',
-  [s*.815,1.177,-.199],[s*1.19,.078,1.21],zero,[s*.22,.14,0],
+  [s*.815,1.177,-.199],[s*1.19,.102,1.21],zero,[s*.22,.14,0],
   surfaceModel(()=>[box(.22,.018,.25,zero,'blackBrown'),box(.217,.018,.028,[-s*.014,-.018,-.07]),
     beam([-s*.117,-.092,-.07],[s*.063,-.027,-.07],.016,.022),box(.014,.103,.04,[-s*.115,-.05,-.07])])));
 step('安装顶架和外挑音箱托板','先将通长顶板放在两根立柱上，再将音箱支座挂在侧翼外侧。','先摘下音箱托板，再由两端托起顶板。',[canopy,...speakers]);

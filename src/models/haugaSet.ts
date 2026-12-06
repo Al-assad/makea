@@ -96,8 +96,11 @@ function mortisedBoard(width:number,depth:number,thickness:number,radius:number,
     mouth:[x,-thickness/2,z],
     axis:'y',
     side:-1,
-    profile:[[0,.0034],[reach,.0034],[reach,0]],
+    profile:through ? [[0,.0034],[reach,.0034]] : [[0,.0034],[reach,.0034],[reach,0]],
   }));
+  if (through) {
+    for (const [x,z] of locations) bores.push({mouth:[x,thickness/2,z],axis:'y',side:1,profile:[[0,.0034]]});
+  }
   const geometry=createPanelGeometry(
     roundedOutline(width,depth,radius),thickness,bores,
     {bevel:.001,faceOutline:roundedOutline(width-.002,depth-.002,radius-.001)},
@@ -118,7 +121,7 @@ function post(x:number,z:number,height:number):Piece[] {
   s.moveTo(-ankle/2,0);s.lineTo(ankle/2,0);s.lineTo(width/2,transition);
   s.lineTo(width/2,height-.002);s.lineTo(-width/2,height-.002);s.lineTo(-width/2,transition);s.closePath();
   return [{geometry:new THREE.ExtrudeGeometry(s,{depth:width-.003,bevelSize:.001,bevelThickness:.0015,
-    bevelSegments:2}).translate(x,.001,z-(width-.003)/2),finish:'matteWhite'},
+    bevelSegments:2}).translate(x,.003,z-(width-.003)/2),finish:'matteWhite'},
     block(.031,.002,.035,[x,.001,z],'rubber',.001)];
 }
 function endFrame(seat:boolean):Piece[]{
@@ -142,7 +145,7 @@ step('接合两根长围板','将围板端部的木榫对准桌脚内侧，两�
   {kind:'dowel-tap',at:[-.461,.685,-.303],detail:'榫肩与腿面齐平'},{icon:'align',text:'先对正两端木榫，再将围板推平。'},{stagePose:inverted});
 action(aprons,'snap','推入长围板');
 const fixings=signs.flatMap((x,i)=>signs.map((z,j)=>part('D','table-bolt-'+i+j,'桌架内六角螺栓','M6 × 76 mm','hardware','发黑钢','screw',
-  [x*.479,.651,z*.245],[0,-.10,z*.07],[-1.10+(i*2+j)*.09,.007,1.22],[quarter,0,0],bolt(.076),{screwAxis:'y'})));
+  [x*.479,.716-.032-.062/2-.0018,z*.245],[0,-.10,0],[-1.10+(i*2+j)*.09,.007,1.22],[quarter,0,0],bolt(.076),{screwAxis:'y'})));
 step('锁住桌架并翻正','将四颗固定螺栓穿过框架连接位，交替拧紧后共同翻正餐桌。','两人倒放餐桌，依次退出四颗固定螺栓。',fixings,
   {kind:'cam-bolt',at:fixings[0].assembledPos,detail:'扳手插到底后再收紧'},{icon:'two-people',text:'两人扶端架翻桌，避免让单腿承重。'},{stagePose:inverted,usesAllenKey:true});
 action(fixings.slice(0,2),'screw','紧固左端');action(fixings.slice(2),'screw','紧固右端');

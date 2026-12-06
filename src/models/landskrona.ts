@@ -97,7 +97,7 @@ const base=part('A','deck','弹簧座框','179 × 85 cm','frame','frame-left',[0
   [0,.094,-1.34],zero,[0,-.07,0],surfaceModel(()=>{
     const pieces:Piece[]=[box(1.780,.172,.095,[0,0,.380]),box(1.780,.169,.080,[0,0,-.384]),
       box(.048,.110,.680,[0,-.008,0],'oak')];
-    for(const s of sides)pieces.push(box(.080,.170,.686,[s*.850,0,0]),box(1.761,.025,.032,[0,.073,s*.337],'oak'));
+    for(const s of sides)pieces.push(box(.080,.170,.6765,[s*.850,0,-.00575]),box(1.761,.025,.032,[0,.073,s*.337],'oak'));
     for(let i=0;i<20;i++){
       const x=(i-9.5)*.084,points:Vec3[]=[];
       for(let j=0;j<=48;j++)points.push([x+.019*Math.sin(j*Math.PI/2),.071+.009*Math.sin(j*Math.PI/48),-.342+j*.684/48]);

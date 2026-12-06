@@ -37,7 +37,7 @@ for (const [i,s] of [-1,1].entries()) {
       [bar([0,-.211,-.222],[0,.207,.192],post(.029,.032)),cream],
     ]));
   pins.push(kit.piece('pin-'+i,'D','交叉腿铰链销','hardware','Ø 8 × 64 mm','镀锌钢','cam-lock',
-    [s*.182,.287,.054],zero,[s*.15,.02,.03],[-.5+i*.055,.009,.48],zero,() => [
+    [s*.182,.287,.054],zero,[s*.15,.02,.03],[-.5+i*.08,.009,.48],zero,() => [
       [cylinder(.004,.064).rotateZ(quarter),zinc],
       [cylinder(.009,.0035).rotateZ(quarter).translate(s*.032,0,0),steel],
       [cylinder(.007,.0028).rotateZ(quarter).translate(-s*.03,0,0),zinc],
@@ -71,7 +71,7 @@ const seat = kit.piece('seat','E','四条板折叠座面','panel','39 × 38 cm',
   });
 
 const back = kit.piece('back','I','带握孔的弧面靠背','panel','43 × 12 cm','白漆桦木','step-top',
-  [0,.716,-.195],zero,[0,.15,-.10],[.26,.041,.28],[quarter,0,0],() => {
+  [0,.716,-.195],zero,[0,.15,-.10],[.26,.052,.28],[quarter,0,0],() => {
     const outline = new THREE.Shape();
     outline.moveTo(-.211,-.031);
     outline.quadraticCurveTo(-.211,-.055,-.185,-.052);

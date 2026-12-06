@@ -527,13 +527,13 @@ allCrosses.forEach(({ spec }, i) => {
   spec.unpackRot = zero;
 });
 allGussets.forEach(({ spec }, i) => {
-  spec.unpackPos = [-0.36 + (i % 4) * 0.125, plateT / 2, 0.12 + Math.floor(i / 4) * 0.125];
+  spec.unpackPos = [-0.71 + (i % 4) * 0.20, plateT / 2, 0.86 + Math.floor(i / 4) * 0.20];
   spec.unpackRot = [-quarter, 0, 0];
 });
-mesh.spec.unpackPos = [0.44, meshT / 2, -0.44];
+mesh.spec.unpackPos = [0.51, meshT / 2, -0.44];
 mesh.spec.unpackRot = zero;
 shelves.forEach(({ spec }, i) => {
-  spec.unpackPos = [0.44, WOOD / 2, -0.02 + i * 0.41];
+  spec.unpackPos = [0.51, WOOD / 2, -0.02 + i * 0.41];
   spec.unpackRot = zero;
 });
 feet.forEach(({ spec }, i) => {
@@ -541,11 +541,11 @@ feet.forEach(({ spec }, i) => {
   spec.unpackRot = zero;
 });
 allFrameScrews.forEach(({ spec }, i) => {
-  spec.unpackPos = [-0.36 + (i % 8) * 0.052, 0.0055, 0.44 + Math.floor(i / 8) * 0.055];
+  spec.unpackPos = [-0.50 + (i % 8) * 0.052, 0.0055, 0.44 + Math.floor(i / 8) * 0.055];
   spec.unpackRot = [quarter, 0, 0];
 });
 allGussetScrews.forEach(({ spec }, i) => {
-  spec.unpackPos = [-0.36 + (i % 8) * 0.052, 0.0032, 0.62 + Math.floor(i / 8) * 0.045];
+  spec.unpackPos = [-0.50 + (i % 8) * 0.052, 0.0032, 0.62 + Math.floor(i / 8) * 0.045];
   spec.unpackRot = [quarter, 0, 0];
 });
 

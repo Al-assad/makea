@@ -712,7 +712,7 @@ unpack(sidePanels[0], [-0.30, sideT / 2, -0.45], [0, 0, quarter]);
 unpack(sidePanels[1], [-0.30, sideT / 2, 0.10], [0, 0, -quarter]);
 for (const [i, b] of braces.entries()) unpack(b, [0.58, 0.019, -0.66 + i * 0.08]);
 for (const [i, g] of gripRails.entries()) unpack(g, [0.58, 0.005, -0.34 + i * 0.06]);
-unpack(back, [1.46, backT / 2, -0.35], [quarter, 0, 0]);
+unpack(back, [1.46, backT / 2, -0.80], [quarter, 0, 0]);
 unpack(top, [-1.25, topT / 2, 0.32]);
 for (const [i, d] of list('H').entries()) {
   const col = i % 2;

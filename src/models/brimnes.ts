@@ -749,9 +749,9 @@ class FoldingBack extends THREE.Group {
     this.add(this.leaf);
   }
   private poseLeaf() {
-    const folded = Math.abs(this.rotation.x - q) < 0.001;
-    this.leaf.rotation.y = folded ? Math.PI : 0;
-    this.leaf.position.z = folded ? -0.004 : 0;
+    const fold = THREE.MathUtils.smoothstep(this.rotation.x, 0, q);
+    this.leaf.rotation.y = fold * Math.PI;
+    this.leaf.position.z = -.004 * fold;
   }
   override updateMatrixWorld(force?: boolean) {
     this.poseLeaf();

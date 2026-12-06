@@ -186,7 +186,7 @@ for(const [i,a] of angles.entries()){
   const frame=part(i===0?'B':'C','frame-'+i,'frame',i===0?'上层弯管架':'下层弯管架',
     i===0?'Upper bent frame':'Lower bent frame','Ø17 × 约 430 mm','白色粉末涂层钢','rail-pair',
     [0,originY,0],[0,a,0],[0,-.10-i*.12,(i===0?-1:1)*.12],
-    [.145,.013,-.28+i*.48],[pi/2,0,0],draw=>{
+    [.145,.025,-.28+i*.48],[pi/2,0,0],draw=>{
       for(const sign of [-1,1]){
         // The inner ends are welded to the eye through which the center bolt passes.
         const coords:Vec3[]=[[sign*.007,bridge-originY,0],[sign*.045,bridge-originY,.016],[sign*.137,bridge-originY,.016],

@@ -56,7 +56,7 @@ const shoeLevels = [.093, .256];
 const shelves = shoeLevels.map((y, i) => part('C', 'shoe-grid-' + i, '焊接鞋架层板', 'panel', 'panel-wide', [.737, .016, .297], tube,
   [0, y, 0], [0, (i - 1) * .14, .12 + i * .09], () => {
     const elements: Surface[] = [];
-    for (const f of signs) elements.push(box(.734, .016, .014, trim, [0, 0, f * .140]), box(.014, .016, .287, trim, [f * .360, 0, 0]));
+    for (const f of signs) elements.push(box(.734, .016, .014, trim, [0, 0, f * .140]), box(.014, .016, .266, trim, [f * .360, 0, 0]));
     for (let n = 0;n < 21;n++)elements.push(pipe([-.334 + n * .0334, .002, -.14], [-.334 + n * .0334, .002, .14], .003, charcoal));
     return elements;
   }));
@@ -108,7 +108,7 @@ const arms = signs.map(s => part('H', 'upper-arm-' + s, '顶架悬臂', 'frame',
   [s * xLeg, 1.817, -.012], [s * .18, .16, .08], () => [
     box(.022, .020, .313, charcoal, [0, .06, 0]),
     pipe([0, -.067, -.134], [0, .056, .096], .006, trim),
-    box(.022, .132, .016, charcoal, [0, -.002, -.138]),
+    box(.022, .118, .016, charcoal, [0, -.009, -.138]),
   ]));
 const crown = part('I', 'crown', '顶层置物架', 'panel', 'panel-wide', [.789, .021, .316], tube,
   [0, 1.889, -.014], [0, .22, .06], () => [

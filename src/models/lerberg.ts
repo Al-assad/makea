@@ -139,9 +139,9 @@ export const lerbergModel = kit.finish({
 }, [W, H, D]);
 
 rackGuide(lerbergModel, [
-  { name: '后直柱', members: [posts[0], posts[2]], origin: [-.90 - rear,POST/2,0], pitch: [.04,0,0], rotation: [Math.PI/2,Math.PI/2,0] },
-  { name: '前斜柱', members: [posts[1], posts[3]], origin: [-.85,POST/2,0], pitch: [.045,0,0], rotation: [Math.PI/2,Math.PI/2,0] },
-  { name: '侧架顶横管', members: topRails, origin: [-.57,.01,-.70], pitch: [.065,0,0] },
+  { name: '后直柱', members: [posts[0], posts[2]], origin: [-1.22 - rear,POST/2,0], pitch: [.04,0,0], rotation: [Math.PI/2,Math.PI/2,0] },
+  { name: '前斜柱', members: [posts[1], posts[3]], origin: [-1.03,POST/2,0], pitch: [.19,0,0], rotation: [Math.PI/2,Math.PI/2,0] },
+  { name: '侧架顶横管', members: topRails, origin: [-.60,.01,-.70], pitch: [.065,0,0] },
   { name: '后框横梁', members: ties, origin: [-.23,.009,-.68], pitch: [0,0,.055] },
   ...shelves.map(({tray}, i) => ({ name: tray.spec.name, members: [tray],
     origin: [-.26,.009,-.38 + i * .35] as [number,number,number], pitch: [0,0,0] as [number,number,number] })),

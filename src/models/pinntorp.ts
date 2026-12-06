@@ -25,7 +25,7 @@ guide(
 task('铺好松木台面',[main],'snap');
 
 const aprons=signs.map((s,i)=>part('B','long-apron-'+i,'长边围板','68 × 7 cm','白漆实木','frame','rail',
-  [-.2015,.688,s*zLeg],[0,.012,-.53-i*.11],[quarterTurn,0,0],[0,-.11,s*.20],()=>[
+  [-.2015,.688,s*zLeg],[0,.012,-.53-i*.11],[s*quarterTurn,0,0],[0,-.11,s*.20],()=>[
     rounded(.674,.078,.021,origin,white),
     ...signs.map(end=>rounded(.061,.016,.042,[end*.285,.029,-s*.019],white))]));
 guide(
@@ -45,7 +45,7 @@ function endRail(open:boolean):Piece[]{
     rounded(.020,.047,.278,[0,.0025,0],white)];
 }
 const cross=xLeg.map((x,i)=>part(i?'D':'C','end-apron-'+i,i?'开槽端围板':'封口端围板','59 × 7 cm','白漆实木','frame','rail',
-  [x,.688,0],[i?.68:.54,.013,-.64],[0,0,quarterTurn],[i?.17:-.17,-.11,0],()=>endRail(Boolean(i))));
+  [x,.688,0],[i?.77:.63,.013,-.50],[0,0,quarterTurn],[i?.17:-.17,-.11,0],()=>endRail(Boolean(i))));
 guide(
   '合拢两块端围板',
   '将开有两个窗口的端围板放到折板一侧。另一端用整块围板封口。',

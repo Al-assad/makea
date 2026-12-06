@@ -139,7 +139,7 @@ function chairBow(back:boolean):Piece[]{
   for(const s of signs){
     m.push(strip([s*w,-.227,dir*.176],[s*w,.216,-dir*.168],.017,.020),
       block(.023,.016,.026,[s*w,-.228,dir*.176],'rubber'));
-    if(back)m.push(strip([s*w,.208,-.164],[s*w,.557,-.224],.017,.019));
+    if(back)m.push(strip([s*w,.208,-.164],[s*w,.557,-.224],.016,.019));
   }
   m.push(strip([-w,.211,-dir*.166],[w,.211,-dir*.166],.017,.020));
   if(!back)m.push(strip([-w,-.166,-.128],[w,-.166,-.128],.012,.014));

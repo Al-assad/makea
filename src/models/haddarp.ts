@@ -112,7 +112,7 @@ for (const [i, side] of signs.entries()) {
         for (let j = 1; j < path.length; j++) {
           const [y, z] = path[j - 1],
             [yy, zz] = path[j];
-          geos.push([member(y, z, yy, zz), graphite]);
+          geos.push([member(y, z, yy, zz, y === yy ? 0.021 : 0.022), graphite]);
         }
         return geos;
       },
@@ -131,7 +131,7 @@ for (const [i, side] of signs.entries()) {
         [side * axisX, 0.005, sz * 0.201],
         zero,
         [side * 0.17, -0.095, sz * 0.096],
-        [-0.12 + (i * 2 + j) * 0.053, 0.005, 0.492],
+        [-0.12 + (i * 2 + j) * 0.053, 0.005, 0.51],
         zero,
         () => [
           [createBeveledBoard(0.024, 0.01, 0.024, 0.003, 0.0006), [0x333331]],

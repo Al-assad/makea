@@ -64,7 +64,7 @@ export function buildAskeby():FurnitureAssembly{
     steps.push({index,title,description,tip:caution,disassembleTitle:reverse.replace(/。$/,''),disassembleDescription:reverse,disassembleTip:reverse,
       partIds:ids,needItems:needs,stagePose:invert?{pos:[0,restHeight,0],rot:[pi,0,0]}:{pos:zero,rot:zero},
       hardwareBadge:{iconKind:first.iconKind!,count:ps.length,label:needs.map(n=>n.name+' × '+n.qty).join('、')},
-      hardwareSummary:needs.map(n=>n.name+' × '+n.qty).join('、'),usesAllenKey:screw,
+      hardwareSummary:needs.map(n=>n.name+' × '+n.qty).join('、'),usesAllenKey:screw && first.category==='hardware',
       callouts:[{id:first.id,text:first.partCode!,sub:first.name,pos:anchor,partIds:ids}],
       loupe:{kind:screw?'cam-bolt':'shelf-pin',anchorPos:anchor,caption:caution},
       caution:{icon:invert?'protect':'align',text:caution},cameraPos:overview,cameraTarget:target});
@@ -142,7 +142,9 @@ export function buildAskeby():FurnitureAssembly{
         draw(new T.CylinderGeometry(.004,.0037,.025,18),silver,[0,.056,0]);
         for(let j=0;j<7;j++)draw(new T.TorusGeometry(.004,.0006,6,16).rotateX(pi/2),silver,[0,.048+j*.0028,0]);
       });
-    leg.screwAxis='y';legs.push(leg);
+    leg.screwAxis='y';
+    leg.approachOffset=[0,-.10,0];
+    legs.push(leg);
   }
   const arms:PartSpec[]=[],armBolts:PartSpec[][]=[];
   for(const [i,s] of [-1,1].entries()){

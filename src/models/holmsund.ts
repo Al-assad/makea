@@ -61,7 +61,7 @@ export function buildHolmsund(): FurnitureAssembly {
         if (k === 1) s.push([box(2.018, .163, .012, 0, .071, .431, .005), [fabric]],
           [box(2.014, .003, .003, 0, -.004, .437), lining]);
         for (const z of [-.341, .371]) {
-          s.push([box(.044, .200, .065, k * .980, -.108, z), lining], [box(.057, .008, .074, k * .980, -.204, z), lining]);
+          s.push([box(.044, .192, .065, k * .980, -.104, z), lining], [box(.057, .008, .074, k * .980, -.204, z), lining]);
         }
         for (const z of [-.35, 0, .35]) s.push([box(.023, .020, .069, k * .985, .143, z), lacquer]);
       }
@@ -80,12 +80,12 @@ export function buildHolmsund(): FurnitureAssembly {
   const carriage = kit.piece('pullout', 'C', '抽拉式床架', 'frame', '186 × 79 cm', '涂层钢、桦木', 'frame',
     [0, .129, .013], zero, [0, -.08, .58], [0, .081, 1.13], zero, () => {
       const s: Surface[] = [];
-      for (const k of signs) s.push([box(.027, .038, .766, k * .920, 0, 0), lacquer], [box(1.864, .038, .030, 0, 0, k * .376), lacquer]);
+      for (const k of signs) s.push([box(.027, .038, .766, k * .920, 0, 0), lacquer], [box(1.813, .038, .030, 0, 0, k * .376), lacquer]);
       s.push([box(.030, .038, .730), lacquer]);
       for (let i = 0; i < 15; i++) {
         const x = (i - 7) * .119;
         s.push([box(.071, .012, .724, x, .022, 0), wood]);
-        for (const k of signs) s.push([box(.076, .014, .024, x, .021, k * .351), lining]);
+        for (const k of signs) s.push([box(.076, .014, .024, x, .022, k * .351), lining]);
       }
       s.push([box(1.975, .149, .036, 0, -.006, .423, .013), [fabric]]);
       for (const x of [-.48, .48]) {

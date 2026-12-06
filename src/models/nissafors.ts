@@ -96,10 +96,10 @@ function pressedTray(vented:boolean):Piece[] {
   return [
     {geo,finish:black},
     ...sides.flatMap(s=>[
-      rounded(.475,.038,.002,[0,.019,s*.138],black),
-      rounded(.002,.038,.274,[s*.237,.019,0],black),
-      rounded(.474,.004,.006,[0,.037,s*.136],black),
-      rounded(.006,.004,.272,[s*.235,.037,0],black),
+      rounded(.475,.038,.002,[0,.0215,s*.138],black),
+      rounded(.002,.038,.274,[s*.237,.0215,0],black),
+      rounded(.474,.004,.006,[0,.0385,s*.134],black),
+      rounded(.006,.004,.272,[s*.233,.0385,0],black),
     ]),
   ];
 }

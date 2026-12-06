@@ -28,7 +28,7 @@ const iron: Finish = [0x595951,true];
 const sides: PartSpec[] = [], doors: PartSpec[] = [], stays: PartSpec[] = [], knobs: PartSpec[] = [];
 for (const [i,s] of [-1,1].entries()) {
   sides.push(kit.piece('side-'+i,'A','柜体侧框','panel','82 × 40 cm','涂漆木板','panel-wide',
-    [s*.397,.41,-.245],zero,[s*.23,.02,0],[s*.70,.012,-.34],[0,0,quarter],() => {
+    [s*.397,.41,-.245],zero,[s*.23,.02,0],[s*.82,.016,-.34],[0,0,quarter],() => {
       const pieces: Surface[] = [[new THREE.BoxGeometry(.019,.752,.381).translate(0,.031,0),paint]];
       for (const z of [-.177,.177]) {
         pieces.push([new THREE.BoxGeometry(.031,.816,.033).translate(0,-.002,z),trim]);
@@ -42,13 +42,13 @@ for (const [i,s] of [-1,1].entries()) {
         pieces.push([new THREE.BoxGeometry(.041,.506,.024).translate(k*.17,0,0),paint],
           [new THREE.BoxGeometry(.299,.041,.024).translate(0,k*.2325,0),paint],
           [new THREE.BoxGeometry(.012,.424,.017).translate(k*.147,0,.001),trim],
-          [new THREE.BoxGeometry(.293,.012,.017).translate(0,k*.208,.001),trim],
+          [new THREE.BoxGeometry(.282,.012,.017).translate(0,k*.208,.001),trim],
           [cylinder(.004,.041).translate(s*.193,k*.177,-.008),iron]);
       }
       return pieces;
     }));
   knobs.push(kit.piece('knob-'+i,'G','圆木拉手','hardware','Ø 29 mm','透明清漆木','foot',
-    [s*.045,.516,-.016],zero,[s*.045,.02,.16],[.54+i*.054,.018,.83],zero,() => {
+    [s*.045,.516,-.016],zero,[s*.045,.02,.16],[.44+i*.054,.015,.84],zero,() => {
       const profile = [[0,-.015],[.008,-.015],[.006,-.009],[.008,-.006],
         [.013,-.002],[.0145,.004],[.013,.01],[.008,.014],[0,.015]];
       return [[new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)),32).rotateX(quarter),oak]];
@@ -70,7 +70,7 @@ for (const [i,s] of [-1,1].entries()) {
 }
 
 const bottom = kit.piece('base','B','下柜底板与踢脚线','panel','78 × 38 cm','涂漆木板','panel-wide',
-  [0,.075,-.245],zero,[0,-.14,0],[0,.042,-1.02],zero,() => [
+  [0,.075,-.245],zero,[0,-.14,0],[0,.052,-1.02],zero,() => [
     [panel(.784,.379,.019,.002),paint],
     [new THREE.BoxGeometry(.782,.043,.015).translate(0,-.030,.173),trim],
   ]);
@@ -103,7 +103,7 @@ const leaf = kit.piece('leaf','J','翻折写字板','panel','80 × 50 cm','涂�
     for (const x of [-.258,.258]) {
       surfaces.push([cylinder(.0055,.077).rotateZ(quarter).translate(x,0,-.25),iron]);
       for (const z of [-.259,-.239]) {
-        surfaces.push([new THREE.BoxGeometry(.062,.003,.022).translate(x,-.010,z),iron]);
+        surfaces.push([new THREE.BoxGeometry(.062,.003,.019).translate(x,-.010,z),iron]);
       }
     }
     return surfaces;

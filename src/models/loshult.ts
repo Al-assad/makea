@@ -90,7 +90,7 @@ task('轻敲第一侧定位木销',leftPins,'tap-hammer');
 
 const rails=apronCenters.flatMap((y,i)=>sides.map((end,j)=>part(i?'D':'C','pine-rail-'+i+'-'+j,
   i?'上层松木围板':'下层松木围板',i?'32.4 × 6.7 cm':'32.4 × 5.8 cm',pine,'rail','rail',
-  [0,y,end*post],[0,.008,-.64-i*.17-j*.074],[quarterTurn,0,0],
+  [0,y,end*post],[0,.008,-.64-i*.17-j*.074],[end*quarterTurn,0,0],
   [0,i?.13:-.08,end*.16],()=>[
     rounded(.324,i?.067:.058,.014,origin,'pine'),
     rounded(.318,.010,.013,[0,-.023,-end*.011],'pine'),

@@ -163,7 +163,7 @@ const deck=part('A','deck','frame','绷带悬挂座框','Webbed suspension deck'
 const feet:PartSpec[]=[];
 for(const [i,[sx,sz]] of [[-1,1],[1,1],[-1,-1],[1,-1]].entries()){
   const foot=part('B','foot-'+i,'leg','镀铬细脚','Chrome tubular leg','Ø25 × 138 mm','镀铬钢、尼龙','leg',
-    [sx*.825,.069,sz*.405],zero,[sx*.21,-.16,sz*.16],[-.68+i*.13,.014,-.70],[pi/2,0,0],draw=>{
+    [sx*.825,.069,sz*.405],zero,[sx*.21,-.16,sz*.16],[-.68+i*.13,.023,-.70],[pi/2,0,0],draw=>{
       draw(new T.CylinderGeometry(.0125,.010,.130,28),chrome);
       draw(new T.CylinderGeometry(.010,.010,.004,24),nylon,[0,-.067,0]);
       draw(new T.CylinderGeometry(.022,.014,.005,28),chrome,[0,.065,0]);
@@ -186,7 +186,7 @@ for(const side of [-1,1]){
   for(const end of [-1,1]){
     const knob=part('F','knob-'+side+'-'+end,'hardware','侧框锁紧旋钮','Threaded side knob','M8 × 32 mm','尼龙、钢','bolt',
       [side*.875,.218,.010+(end<0?-.31:.30)],[0,0,-side*pi/2],[side*.5,-.08,end*.13],
-      [side*(.39+end*.07),.022,-.76],zero,draw=>{
+      [side*(.39+end*.07),.025,-.81],zero,draw=>{
         draw(new T.CylinderGeometry(.004,.004,.032,16),chrome);
         draw(new T.CylinderGeometry(.017,.017,.010,12),nylon,[0,-.020,0]);
         draw(new T.CylinderGeometry(.012,.012,.002,24),chrome,[0,-.014,0]);
@@ -198,7 +198,7 @@ for(const s of [-1,1]){
   seats.push(part('G','seat-'+s,'panel','宽幅深座垫','Wide deep seat cushion','862 × 883 × 145 mm','织物、高回弹泡棉','panel',
     [s*.433,.310,.049],zero,[s*.12,.32,.32],[s*.53,.087,1.18],zero,draw=>pillow(draw,.862,.145,.883)));
   backs.push(part('H','pillow-'+s,'panel','大靠枕','Loose back pillow','840 × 465 × 177 mm','纤维填充、织物','panel',
-    [s*.424,.5915,-.291],[pi/2-.20,0,0],[s*.17,.52,-.18],[s*.52,.101,-1.78],zero,
+    [s*.424,.5915,-.291],[pi/2-.20,0,0],[s*.17,.52,-.18],[s*.52,.109,-1.78],zero,
     draw=>pillow(draw,.840,.177,.465)));
   throws.push(part('J','throw-'+s,'panel','松软小抱枕','Scatter cushion','400 × 323 × 126 mm','纤维填充、织物','panel',
     [s*.57,.527,-.102],[pi/2-.29,s*.10,-s*.09],[s*.24,.57,.21],[s*1.20,.076,1.24],zero,

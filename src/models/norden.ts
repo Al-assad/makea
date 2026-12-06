@@ -160,7 +160,7 @@ for (const [i, side] of sides.entries()) {
   const pivot: Vec3 = [side * leafPivot, underside, 0];
   const leaf = register('B', `leaf-${side}`, 'Drop leaf', 0, {
     assembledPos: pivot,
-    unpackPos: [side * 0.180, -topT / 2, -0.620],
+    unpackPos: [side * 0.180, 0, -0.620],
     explodeOffset: [side * 0.23, 0.12, 0],
     approachOffset: [side * 0.15, 0, 0],
   }, (p, id) => {
@@ -235,7 +235,7 @@ for (const [i, side] of sides.entries()) {
   const wall = register('C', `cabinet-side-${i}`, 'Cabinet side post and panel frame', 2, {
     assembledPos: [x, underside / 2, 0],
     unpackPos: [side * 0.880, wallT / 2, 0.210],
-    unpackRot: [0, 0, quarter],
+    unpackRot: [0, 0, -side * quarter],
     explodeOffset: [side * 0.17, -0.035, 0],
     approachOffset: [0, -0.13, 0],
   }, composite(() => [
@@ -321,8 +321,8 @@ for (const [i, side] of sides.entries()) {
   }, composite(() => [
     block([0.042, 0.680, 0.022], [side * 0.028, 0.360, 0]),
     block([0.040, 0.710, 0.026], [side * 0.522, 0.355, 0], 'birch'),
-    block([0.468, 0.048, 0.022], [side * 0.276, 0.650, 0]),
-    block([0.468, 0.048, 0.022], [side * 0.276, 0.109, 0]),
+    block([0.453, 0.048, 0.022], [side * 0.2755, 0.650, 0]),
+    block([0.453, 0.048, 0.022], [side * 0.2755, 0.109, 0]),
     block([0.033, 0.004, 0.024], [side * 0.522, underside - 0.002, 0], 'rubber', 0.0004),
   ], true));
   const moving: PartSpec[] = [gate];
@@ -330,7 +330,7 @@ for (const [i, side] of sides.entries()) {
   for (const [j, y] of [0.168, 0.577].entries()) {
     gateFixed.push(register('L', `gate-hinge-fixed-${i}-${j}`, 'Vertical hinge pin and cabinet plate', 4, {
       assembledPos: [pivot[0], y, pivot[2]],
-      unpackPos: [0.13 + j * 0.06, 0.006, 0.04 + i * 0.068],
+      unpackPos: [0.13 + j * 0.06, 0.017, 0.04 + i * 0.068],
       explodeOffset: [side * 0.12, -0.06, side * 0.11],
       approachOffset: [side * 0.10, 0, 0],
     }, composite(() => [
@@ -341,7 +341,7 @@ for (const [i, side] of sides.entries()) {
     ], false)));
     moving.push(register('M', `gate-hinge-flap-${i}-${j}`, 'Moving gate hinge plate', 4, {
       assembledPos: [pivot[0], y, pivot[2]],
-      unpackPos: [0.27 + j * 0.065, 0.008, 0.04 + i * 0.068],
+      unpackPos: [0.65 + j * 0.065, 0.008, 0.85 + i * 0.068],
       explodeOffset: [side * 0.17, -0.06, side * 0.14],
       approachOffset: [side * 0.085, 0, 0],
     }, composite(() => [
@@ -407,7 +407,7 @@ for (const [i, face] of sides.entries()) {
       const front = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 8 });
       return [
         { geometry: front, position: [0, 0, frontZ], surface: 'birchLight' },
-        block([0.113, 0.005, boxDepth], [0, -0.0765, 0], 'birch'),
+        block([0.113, 0.005, boxDepth], [0, -0.0785, 0], 'birch'),
         block([0.096, 0.118, 0.011], [0, -0.017, -frontZ + 0.0055]),
         ...sides.map((s) => block([0.009, 0.122, boxDepth], [s * 0.052, -0.015, 0])),
       ];

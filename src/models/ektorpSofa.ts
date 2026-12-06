@@ -116,7 +116,7 @@ const feet=corners.map(([x,z],i)=>part('B','foot-'+i,'隐蔽短木脚','约 8 cm
   [-.42+i*.135,.004,1.81],zero,[Math.sign(x)*.08,-.10,Math.sign(z)*.04],surfaceModel(()=>[
     {geo:new RoundedBoxGeometry(.065,.079,.065,3,.007).translate(0,.043,0),surface:'oak'},
     box(.059,.005,.059,[0,.0025,0],'rubber'),tube([0,.080,0],[0,.101,0],.004,'metal'),
-    box(.066,.003,.066,[0,.081,0],'metal')
+    box(.066,.003,.066,[0,.084,0],'metal')
   ]),{material:'实木、钢与护脚垫',screwAxis:'y'}));
 assemble(feet,'旋入四只短木脚','screw','从底角带入螺纹，用手旋到木脚肩面贴住框底。','扶住座框，依次旋出短脚。',
   '四只木脚贴平后再翻正。','裙摆落在木脚外侧，坐下时由木脚承重。');

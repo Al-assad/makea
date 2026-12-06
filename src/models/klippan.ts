@@ -56,7 +56,7 @@ export function buildKlippan(): FurnitureAssembly {
     [0,.204,0],zero,[0,-.11,.13],[-.91,.087,-1.55],zero,()=>{
       const out:Surface[]=[];
       for(const s of [-1,1]){
-        out.push(block(1.705,.146,.040,wood,[0,0,s*.397]),
+        out.push(block(1.696,.146,.040,wood,[0,0,s*.397]),
           block(.04,.146,.833,wood,[s*.868,0,0]));
         for(const z of [-.322,.322]){
           out.push(block(.138,.028,.136,wood,[s*.79,-.060,z]),

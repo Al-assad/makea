@@ -176,7 +176,7 @@ rackGuide(vittsjoModel, [
   { name: '双面饰面板', members: caps, origin: [-.45,.008,.26], pitch: [0,0,.40] },
   { name: '钢化玻璃', members: glasses, origin: [.15,.004,-.60], pitch: [0,0,.42] },
   { name: '可调脚', members: frame.feet, origin: [.60,.012,-.60], pitch: [.05,0,0] },
-  { name: '机牙螺丝', members: frame.fasteners.flat(), origin: [.60,.006,-.40], pitch: [.05,0,0], columns: 5, rowPitch: .05 },
+  { name: '机牙螺丝', members: frame.fasteners.flat(), origin: [.60,.006,-.40], pitch: [.075,0,0], columns: 5, rowPitch: .05 },
   { name: '硅胶托垫', members: pads.flat(), origin: [.60,.002,.03], pitch: [.05,0,0], columns: 4, rowPitch: .05 },
   { name: '防倾倒角码', members: [clip.leaf], origin: [.60,.003,.40], pitch: [0,0,0] },
   { name: '角码螺栓', members: [clip.bolt], origin: [.70,.018,.40], pitch: [0,0,0], rotation: [0,0,Math.PI/2] },

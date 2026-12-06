@@ -88,7 +88,7 @@ const apron=part('B','rim','焊接钢围框','62 × 62 × 3 cm','frame',steel,'r
       tubes.push(block(.62,.03,.019,[0,0,s*.3005],'matteCharcoal'),block(.019,.03,.582,[s*.3005,0,0],'matteCharcoal'));
       for(const z of signs)tubes.push(
         block(.019,.047,.019,[s*.292,-.022,z*.292],'matteCharcoal'),
-        block(.043,.004,.024,[s*.280,.013,z*.20],'matteCharcoal')
+        block(.043,.004,.024,[s*.2695,.013,z*.20],'matteCharcoal')
       );
     }
     return tubes;

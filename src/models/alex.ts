@@ -321,7 +321,7 @@ const sidePanels = signs.map((side, i) =>
     0,
     (bores) => createPanelGeometry(sideOutlineWithGroove(-side as Sign), sideH, bores),
     {
-      approachOffset: [side * 0.14, 0, 0],
+      approachOffset: [0, 0.14, 0],
       explodeOffset: [side * 0.22, 0, 0],
       buildRotationSteps: i === 0 ? 2 : 0,
       buildRotateAxis: 'y',
@@ -391,7 +391,7 @@ for (const [endIdx, endSign] of signs.entries()) {
         (p, id) => finalizeBuiltPart(id, createDowelGroup(p.dowel, p.edge, 0.030, 0.004), false, true),
         {
           ikeaCode: '#101350',
-          approachOffset: [0, endSign * 0.06, 0],
+          approachOffset: [0, 0.06, 0],
           explodeOffset: [side * 0.06, endSign * 0.13, Math.sign(z) * 0.05],
         },
       );
@@ -406,8 +406,8 @@ for (const [endIdx, endSign] of signs.entries()) {
         `alex-bolt-${isBottom ? 'bot' : 'top'}-${sIdx}-${zIdx}`,
         `${isBottom ? '底端' : '顶端'}${side < 0 ? '左' : '右'}偏心螺杆`,
         `${isBottom ? 'Bottom' : 'Top'} ${side < 0 ? 'left' : 'right'} cam bolt`,
-        [x, seamY, z],
-        [isBottom ? 0 : halfTurn, 0, 0],
+        [x, seamY + capFace * .024, z],
+        [isBottom ? halfTurn : 0, 0, 0],
         step,
         (p, id) =>
           drivenFastener(
@@ -418,9 +418,9 @@ for (const [endIdx, endSign] of signs.entries()) {
               [0.0025, -0.005], [0.003, -0.004], [0.0025, -0.003], [0.003, -0.002], [0.0034, 0],
               [0.0028, 0.002], [0.0028, 0.016], [0.0018, 0.018], [0.0018, 0.021],
               [0.0033, 0.021], [0.0033, 0.02335], [0, 0.02335],
-            ],
-            0.024,
-            1,
+            ].reverse().map(([radius, y]) => [radius, .024 - y]),
+            0,
+            -1,
             0.0033,
           ),
         {
@@ -683,7 +683,7 @@ unpack(bottomPanel, [-0.52, halfT, -0.45]);
 unpack(topPanel, [-0.52, halfT, 0.22]);
 unpack(sidePanels[0], [0.16, halfT, -0.45], [0, 0, quarter]);
 unpack(sidePanels[1], [0.16, halfT, 0.22], [0, 0, -quarter]);
-unpack(backPanel, [0.80, backT / 2, -0.45]);
+unpack(backPanel, [0.80, backT / 2, -0.45], [quarter, 0, 0]);
 for (const [i, d] of groups.get('E')!.concat(groups.get('F')!).entries()) {
   const col = i % 3;
   const row = Math.floor(i / 3);
@@ -696,7 +696,7 @@ for (const [i, key] of hwKeys.entries()) {
   const members = list(key);
   if (key === 'runner') {
     for (const [j, r] of members.entries()) {
-      unpack(r, [0.68 + (j % 2) * 0.045, 0.0085, 0.06 + Math.floor(j / 2) * 0.065]);
+      unpack(r, [1.12 + j * 0.04, 0.0085, -0.36]);
     }
     continue;
   }
@@ -760,7 +760,6 @@ function frame(ps: PartSpec[], placement: (p: PartSpec) => PartPose, stage: Part
 }
 
 const upright = pose(zero);
-const sideDown = pose([H / 2, W / 2, 0], [0, 0, quarter]);
 const faceDown = pose([0, D / 2, -H / 2], [quarter, 0, 0]);
 
 const tools: PrepGuide['tools'] = [
@@ -875,25 +874,25 @@ const gussets = list('gusset');
 const bracketScrews = list('bracket-screw');
 const drawerParts = [...list('E'), ...list('F')];
 
-const step0Parts = [sidePanels[0], ...leftRunners, ...leftRunnerScrews, ...botDowels, ...botBolts, bottomPanel, sidePanels[1], ...rightRunners, ...rightRunnerScrews];
+const step0Parts = [bottomPanel, ...botDowels, ...botBolts, sidePanels[0], ...leftRunners, ...leftRunnerScrews, sidePanels[1], ...rightRunners, ...rightRunnerScrews];
 const step1Parts = [backPanel, ...topDowels, ...topBolts, topPanel, ...cams, ...pads, ...gussets, ...bracketScrews];
 
 const steps: StepSpec[] = [
   (() => {
     const active = step0Parts;
     const visible = parts.filter((p) => p.stepIndex <= 0);
-    const cam = frame(visible, (p) => pose(p.assembledPos, p.assembledRot), sideDown, [0.55, 0.72, 1.0]);
+    const cam = frame(visible, (p) => pose(p.assembledPos, p.assembledRot), upright, [0.55, 0.72, 1.0]);
     const needs = [...need(active), tool(0), tool(1), tool(2)];
     return {
       index: 0,
-      title: '侧卧拼装底板、两侧板与十道滚轮滑轨',
+      title: '拼装底板、两侧板与十道滚轮滑轨',
       disassembleTitle: '拆解柜框侧板与滑轨',
-      description: '在纸箱垫上放平左侧板，装好五道左侧滚轮滑轨并拧紧螺丝，敲入底端木销、拧入偏心螺杆后对位底板与右侧板，再装好右侧滑轨。',
+      description: '将底板内面朝上放平，敲入四枚木销并拧入四颗偏心螺杆。扶稳侧板，将底端孔套上连接件，再装好左右滑轨。',
       disassembleDescription: '确认顶板与背板已卸下，松开底端偏心轮后扶稳侧板与底板分离，滑轨可保留或拆下装箱。',
       tip: '十道滚轮滑轨的滚轮端一律朝向前方，背板凹槽同朝柜后。',
       disassembleTip: '分开板件时托住底板，避免木销孔受力劈裂。',
       partIds: ids(active),
-      stagePose: sideDown,
+      stagePose: upright,
       needItems: needs,
       estimatedMinutesLeft: 30,
       hardwareSummary: needs.filter((n) => n.qty).map((n) => `${n.name} × ${n.qty}`).join(' · '),
@@ -994,12 +993,12 @@ function addTask(
 }
 
 // Step 0 tasks (9 tasks)
-addTask(0, 'lay-left', [sidePanels[0]], 'snap', '放平左侧板', '内面朝上平铺在保护纸箱上，背板凹槽朝后');
-addTask(0, 'fit-left-runners', leftRunners, 'snap', '装好左侧五道滚轮滑轨', '滚轮全部朝向前方，对齐侧板预钻孔');
-addTask(0, 'screw-left-runners', leftRunnerScrews, 'screw', '拧紧左侧十颗滑轨螺丝', '十字起子垂直拧平，确保滑轮顺畅转动');
+addTask(0, 'fit-bottom', [bottomPanel], 'snap', '放平柜体底板', '内面朝上，确认两侧连接孔外露');
 addTask(0, 'tap-bot-dowels', botDowels, 'tap-hammer', '敲入底端四枚定位木销', '沿端面孔位轻敲三次，留出半截定位销');
 addTask(0, 'screw-bot-bolts', botBolts, 'screw', '拧入底端四颗偏心螺杆', '垂直入牙，螺肩轻触饰面即停手');
-addTask(0, 'fit-bottom', [bottomPanel], 'snap', '对位柜体底板', '让底板端孔对齐左侧板木销与螺杆');
+addTask(0, 'lay-left', [sidePanels[0]], 'snap', '立起左侧板', '将底端孔套上木销和螺杆，扶住侧板');
+addTask(0, 'fit-left-runners', leftRunners, 'snap', '装好左侧五道滚轮滑轨', '滚轮全部朝向前方，对齐侧板预钻孔');
+addTask(0, 'screw-left-runners', leftRunnerScrews, 'screw', '拧紧左侧十颗滑轨螺丝', '十字起子垂直拧平，确保滑轮顺畅转动');
 addTask(0, 'fit-right', [sidePanels[1]], 'snap', '盖合右侧板', '对齐底端木销与螺杆，背板凹槽朝后');
 addTask(0, 'fit-right-runners', rightRunners, 'snap', '装入右侧五道滚轮滑轨', '与左侧滑轨高度一一对应，滚轮朝前');
 addTask(0, 'screw-right-runners', rightRunnerScrews, 'screw', '拧紧右侧十颗滑轨螺丝', '拧至与滑轨片齐平，不刮抽屉侧帮');

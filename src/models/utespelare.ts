@@ -37,7 +37,7 @@ task('铺平主桌面',[top],'snap');
 const rails=[-.094,.29].map((z,i)=>part('B','cross-rail-'+i,'承重横档','145 × 4 cm',coating,'rail','rail',
   [0,.734,z],[0,.024,.47+i*.08],origin,[0,-.12,i?.14:-.14],()=>[
     rounded(1.45,.044,.037,origin,black),
-    ...ends.flatMap(s=>[rounded(.009,.058,.052,[s*.724,0,0],black),rounded(.082,.004,.057,[s*.64,.020,0],black)])]));
+    ...ends.flatMap(s=>[rounded(.009,.058,.052,[s*.724,0,0],black),rounded(.082,.004,.057,[s*.64,.024,0],black)])]));
 step('放置前后横档','将横档安装耳贴在桌底，让两端的接头位于同一条侧架安装线上。','分别托起前后横档。',rails);
 task('对齐前后横档',rails,'snap');
 
@@ -56,7 +56,7 @@ step('固定横档','把螺栓穿过横档下壁的通孔，交替拧紧两侧�
 task('固定左侧安装耳',topBolts.slice(0,2),'screw'); task('固定右侧安装耳',topBolts.slice(2),'screw');
 
 const frames=ends.map((s,i)=>part('D','raked-frame-'+i,'斜撑钢腿侧架','74 × 69 cm',coating,'leg','panel-tall',
-  [s*.744,.378,0],[s*1.10,.031,0],[0,0,quarterTurn],[s*.30,-.08,0],()=>[
+  [s*.744,.378,0],[s*1.20,.031,0],[0,0,quarterTurn],[s*.30,-.08,0],()=>[
     strut([0,-.36,.323],[0,.355,.142],.049,.053),strut([0,-.36,-.324],[0,.355,-.146],.049,.053),
     rounded(.045,.043,.722,[0,.356,-.016],black),
     strut([0,.087,-.218],[0,.255,.166],.025,.028),

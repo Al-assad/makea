@@ -125,7 +125,7 @@ const lift=part('C','lift','rail','气压升降柱','Gas lift','Ø50 × 315 mm',
     draw(new T.CylinderGeometry(.026,.026,.009,32),black,[0,.02,0]);
   });
 const seat=part('D','seat','panel','滑轨软包座面','Seat and adjustment mechanism','510 × 485 mm','皮面、钢底盘','panel',
-  [0,.485,.037],zero,[0,.36,.15],[.38,.078,.5],zero,draw=>{
+  [0,.485,.037],zero,[0,.36,.15],[.38,.097,.5],zero,draw=>{
     draw(box(.51,.091,.485,.043),leather);
     draw(box(.25,.043,.245,.020),black,[0,-.062,-.028]);
     draw(tube([[0,-.067,0],[.10,-.074,.012],[.186,-.09,.049]],.006),alloy);

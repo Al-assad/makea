@@ -411,8 +411,8 @@ const postRows = sides.map((side, i) =>
       {
         stepIndex: 0,
         ikeaCode: '#100801',
-        unpackPos: [i * 0.12 - 0.84 + j * 0.05, LEG / 2, 0],
-        unpackRot: [0, 0, quarter],
+        unpackPos: [-1.10 + (2 * i + j) * 0.07, LEG_D / 2, 0],
+        unpackRot: [quarter, 0, 0],
       },
     ),
   ),
@@ -435,7 +435,7 @@ const ties = sides.map((side, i) =>
       {
         stepIndex: 0,
         ikeaCode: '#100802',
-        unpackPos: [-0.46 + i * 0.14, 0.017, -0.54 + j * 0.28],
+        unpackPos: [-0.65 + i * 0.27, 0.017, -0.54 + j * 0.14],
         unpackRot: [0, quarter, 0],
       },
     ),
@@ -487,8 +487,8 @@ const braces = sides.map((side, i) => {
     {
       stepIndex: 1,
       ikeaCode: '#100805',
-      unpackPos: [-0.22 + i * 0.09, braceMeshT / 2, -0.14],
-      unpackRot: [quarter, 0, 0],
+      unpackPos: [-0.30, 0.003, -0.76 - i * 0.05],
+      unpackRot: [quarter, 0, -Math.atan2(braceYs[1] - braceYs[0], side * 2 * sideX)],
     },
   );
   const low = new THREE.Vector2(-side * sideX, braceYs[0]);
@@ -537,7 +537,7 @@ const pegs = pinYs.map((y, row) =>
         {
           ikeaCode: '#101324',
           stepIndex: 2,
-          unpackPos: [0.02 + (row * 4 + i * 2 + j) * 0.032, pinR, 0.48],
+          unpackPos: [0.02 + (row * 4 + i * 2 + j) * 0.032, pinR, 0.96],
           unpackRot: zero,
         },
       ),
@@ -585,7 +585,7 @@ const storagePegs = storageYs.map((shelfY, row) =>
         {
           ikeaCode: '#101324',
           stepIndex: 4,
-          unpackPos: [0.02 + (row * 4 + i * 2 + j) * 0.032, pinR, 0.56],
+          unpackPos: [0.02 + (row * 4 + i * 2 + j) * 0.032, pinR, 1.04],
           unpackRot: zero,
         },
       ),
@@ -635,7 +635,7 @@ const hingeLeaves = sides.flatMap((side, i) =>
       {
         ikeaCode: '#100815',
         stepIndex: 5,
-        unpackPos: [0.48 + (i * 2 + j) * 0.04, 0.0125, 0.48],
+        unpackPos: [0.48 + (i * 2 + j) * 0.04, 0.0125, 0.96],
         unpackRot: zero,
       },
     );

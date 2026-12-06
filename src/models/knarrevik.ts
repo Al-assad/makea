@@ -323,7 +323,7 @@ function frameRibbon(offset: number) {
   const points: number[] = [],
     indices: number[] = [];
   path.forEach(([z, y], i) => {
-    for (const x of signs) points.push((x * tube) / 2, y - topY / 2, -z);
+    for (const x of signs) points.push(x * (tube / 2 - 0.0011), y - topY / 2, -z);
     if (i) {
       const k = i * 2;
       if (offset < 0) indices.push(k - 2, k, k - 1, k, k + 1, k - 1);
@@ -417,7 +417,7 @@ const trays = trayLevels.map((y, i) => {
     [0, y, 0],
     [0, i ? 0.19 : -0.09, i ? 0.08 : 0.16],
     [
-      { geo: () => roundedPlate(trayWidth, depth - 0.002, 0.012), color: paint, pos: zero, rot: zero },
+      { geo: () => roundedPlate(trayWidth - 0.0032, depth - 0.002, 0.012), color: paint, pos: zero, rot: zero },
       {
         geo: () =>
           new THREE.TubeGeometry(rimPath(trayWidth - 0.003, depth - 0.005, 0.0105), 256, 0.00145, 8, true),
@@ -434,7 +434,7 @@ const trays = trayLevels.map((y, i) => {
           rot: zero,
         },
         box(trayWidth - 0.014, 0.008, 0.008, blackSteel, [0, -0.0048, s * 0.076]),
-        box(0.006, 0.0016, depth - 0.021, blackSteel, [s * (trayWidth / 2 - 0.003), -skirt, 0]),
+        box(0.006, 0.0016, depth - 0.021, blackSteel, [s * (trayWidth / 2 - 0.0046), -skirt, 0]),
       ]),
     ],
     '黑色粉末涂层钢板',

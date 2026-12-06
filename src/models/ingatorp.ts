@@ -77,7 +77,7 @@ function turned(profile: number[][], surface: StudioSurfaceKey): Piece {
 }
 // The core is square at its foot so each carved leg seats against a flat face.
 const pedestal=add('A','pedestal','车削中央立柱','高 55 cm','frame',white,'leg',[0,.329,0],
-  [0,-.16,0],[-.65,.078,-.72],[0,0,quarter],shapePart(()=>[
+  [0,-.16,0],[-.65,.094,-.72],[0,0,quarter],shapePart(()=>[
     box(.137,.137,.137,[0,-.203,0],'matteWhite',.005),
     turned([[.066,-.14],[.082,-.133],[.085,-.125],[.08,-.114],[.07,-.109],[.079,-.10],[.081,-.089],
     [.075,-.082],[.071,-.078],[.086,-.059],[.093,-.031],[.092,-.010],[.083,.017],[.067,.052],
@@ -112,7 +112,7 @@ step('对称套入四只弧脚','弧脚内端套上木销，依次装入相对�
   {stagePose:inverted,callouts:[{id:'feet',text:'C × 4',pos:[.23,.08,0],partIds:ids(feet)}]});
 task([feet[0],feet[2]],'snap','套入第一对弧脚'); task([feet[1],feet[3]],'snap','套入其余弧脚');
 const plate=add('D','cross-plate','十字承重钢板','30 × 30 × 0.4 cm','hardware','镀锌钢','wall-bracket',[0,.064,0],[0,.012,0],
-  [.16,.003,-.74],zero,shapePart(()=>{
+  [.13,.003,-.74],zero,shapePart(()=>{
     const s=new THREE.Shape(), a=.026,b=.149;
     const points=[[-a,b],[a,b],[a,a],[b,a],[b,-a],[a,-a],[a,-b],[-a,-b],[-a,-a],[-b,-a],[-b,a],[-a,a]];
     points.forEach(([x,z],i)=>i?s.lineTo(x,z):s.moveTo(x,z));s.closePath();

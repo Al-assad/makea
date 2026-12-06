@@ -318,8 +318,8 @@ const sideFrames = sides.map((side, i) =>
     [side * ARM_CENTER_X, 0, 0], [side * 0.17, 0, 0], [side * 0.25, 0, 0],
     () => [
       { geometry: createCantileverArmGeometry(side), surface: 'birch' },
-      { geometry: new THREE.BoxGeometry(ARM_THICK * 0.88, 0.0016, 0.042), surface: 'matteWarmGrey', position: [0, 0.0008, -0.32] },
-      { geometry: new THREE.BoxGeometry(ARM_THICK * 0.88, 0.0016, 0.042), surface: 'matteWarmGrey', position: [0, 0.0008, 0.28] },
+      { geometry: new THREE.BoxGeometry(ARM_THICK * 0.88, 0.0016, 0.042), surface: 'matteWarmGrey', position: [0, -0.0008, -0.32] },
+      { geometry: new THREE.BoxGeometry(ARM_THICK * 0.88, 0.0016, 0.042), surface: 'matteWarmGrey', position: [0, -0.0008, 0.28] },
     ],
     {
       stepIndex: i === 0 ? 0 : 1,
@@ -384,7 +384,7 @@ const crossRails = crossSpots.map((pt, i) =>
     }],
     {
       stepIndex: 3,
-      unpackPos: [-0.24, 0.012, -0.44 + i * 0.075], unpackRot: zero,
+      unpackPos: [-0.38, 0.012, -0.44 + i * 0.075], unpackRot: zero,
     }));
 
 // Dowels (2× base rail + 8× cross-rail joints)
@@ -407,7 +407,7 @@ const seatDowels = crossSpots.flatMap((pt, i) => sides.map((side, j) =>
     (p) => createDowelGroup(p.dowel, p.edge, 0.028, dowelR),
     {
       ikeaCode: '#101350', stepIndex: 3, assembledRot: [0, 0, side * quarter], isDowel: true,
-      unpackPos: [-0.34 + (i * 2 + j) * 0.042, 0.004, 0.04], unpackRot: [quarter, 0, 0],
+      unpackPos: [-0.53 + (i * 2 + j) * 0.042, 0.004, 0.095], unpackRot: [quarter, 0, 0],
     })));
 
 // Cylindrical barrel nuts (2× base + 4× frame) & Hex bolts (2× base + 4× frame)

@@ -96,7 +96,8 @@ const backHeight = backTop - backBottom, backWidth = inside * 2 + .009;
 class HingedBack extends THREE.Group {
   readonly hinge = new THREE.Group();
   private setFold() {
-    this.hinge.rotation.y = Math.abs(this.rotation.x - quarter) < .0001 ? Math.PI : 0;
+    const foldT = Math.max(0, Math.min(1, Math.abs(this.rotation.x) / quarter));
+    this.hinge.rotation.y = foldT * Math.PI;
   }
   override updateMatrixWorld(force?: boolean) {
     this.setFold();

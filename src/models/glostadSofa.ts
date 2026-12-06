@@ -98,7 +98,7 @@ export function buildGlostadSofa(): FurnitureAssembly {
     [s * xRail, frameY, 0], [s * .20, -.05, 0], () => [
       box(.022, .028, .665, black, [0, -.029, 0]), box(.021, .018, .660, black, [0, .035, 0]),
       ...[-.29, 0, .29].map(z => box(.020, .065, .018, black, [0, .003, z])),
-      ...signs.map(f => box(.032, .002, .052, metal, [-s * .004, -.042, f * .293])),
+      ...signs.map(f => box(.032, .002, .052, metal, [-s * .004, -.044, f * .293])),
     ]));
   const beams = signs.map(f => part(f < 0 ? 'B' : 'C', 'rail-' + f, f < 0 ? '靠背侧木横梁' : '包布前横梁', 'rail', 'rail-label',
     [1.064, .100, .062], '层压木与包覆织物', [0, frameY, f * steelZ], [0, -.06, f * .16], k => {
@@ -111,7 +111,7 @@ export function buildGlostadSofa(): FurnitureAssembly {
     }));
   // Two diagonal folds in each stamped corner tie its steel side runner to the wooden cross rail.
   const plates = signs.flatMap(s => signs.map(f => part('D', 'bracket-' + s + f, '框角连接座', 'hardware', 'wall-bracket',
-    [.077, .048, .071], '冲压钢', [s * .515, .214, f * .293], [s * .13, -.037, f * .10], () => {
+    [.077, .048, .071], '冲压钢', [s * .515, .209, f * .293], [s * .13, -.037, f * .10], () => {
       const outline = new THREE.Shape();
       outline.moveTo(-.036, -.033); outline.lineTo(.036, -.033); outline.lineTo(.036, .011); outline.lineTo(.012, .033); outline.lineTo(-.036, .033); outline.closePath();
       for (const [x, z] of [[-.019, -.018], [.016, -.015], [0, .01]])
@@ -153,7 +153,7 @@ export function buildGlostadSofa(): FurnitureAssembly {
   const rear = part('I', 'rear-frame', '织物靠背支撑框', 'frame', 'back-panel', [1.095, .347, .034], '涂层钢管与克尼萨织物',
     [0, .450, -.35735], [0, .14, -.18], k => {
       const parts: Surface[] = [box(1.087, .333, .017, cloth, zero, .008),
-      box(1.076, .021, .021, black, [0, .156, -.005]), box(1.077, .022, .025, black, [0, -.151, -.003]),
+      box(1.076, .021, .021, black, [0, .1545, -.005]), box(1.077, .022, .025, black, [0, -.151, -.003]),
       box(1.080, .012, .056, shadow, [0, -.092, .023])];
       for (const s of signs) parts.push(box(.021, .335, .022, black, [s * .532, 0, -.004]), box(.017, .067, .015, metal, [s * .515, -.180, 0]));
       return covered(k, parts);

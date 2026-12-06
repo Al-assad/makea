@@ -328,9 +328,9 @@ const cableTray = register(
   zero,
   2,
   () => [
-    boardBox([trayW, 0.008, 0.132], 'matteWhite', [0, -0.024, 0], 0.0004),
-    boardBox([trayW, 0.048, 0.008], 'matteWhite', [0, 0, 0.062], 0.0004),
-    boardBox([trayW, 0.032, 0.008], 'matteWhite', [0, -0.008, -0.062], 0.0004),
+    boardBox([trayW - 0.020, 0.008, 0.116], 'matteWhite', [0, -0.024, 0], 0.0004),
+    boardBox([trayW - 0.020, 0.048, 0.008], 'matteWhite', [0, 0, 0.062], 0.0004),
+    boardBox([trayW - 0.020, 0.032, 0.008], 'matteWhite', [0, -0.008, -0.062], 0.0004),
     ...signs.map((s) => boardBox([0.010, 0.080, 0.132], 'matteWhite', [s * (trayW / 2 - 0.005), 0.016, 0], 0.0004)),
   ],
   { approachOffset: [0, -0.08, 0], explodeOffset: [-0.06, 0.06, -0.22] },
@@ -351,8 +351,8 @@ const leftLeg = register(
     return [
       boardBox([legTube, legH, legTube], 'matteWhite', [0, 0.004, -zHalf], 0.0005),
       boardBox([legTube, legH, legTube], 'matteWhite', [0, 0.004, zHalf], 0.0005),
-      boardBox([legTube, legTube, zSpan], 'matteWhite', [0, -legH / 2 + legTube / 2 + 0.004, 0], 0.0005),
-      boardBox([legTube, legTube, zSpan], 'matteWhite', [0, legH / 2 - legTube / 2 + 0.004, 0], 0.0005),
+      boardBox([legTube, legTube, zSpan - 2 * legTube], 'matteWhite', [0, -legH / 2 + legTube / 2 + 0.004, 0], 0.0005),
+      boardBox([legTube, legTube, zSpan - 2 * legTube], 'matteWhite', [0, legH / 2 - legTube / 2 + 0.004, 0], 0.0005),
       boardBox([0.016, 0.022, zSpan - 2 * legTube], 'matteWhite', [0.006, drawerRailY - underTopY / 2, 0], 0.0004),
     ];
   },
@@ -753,8 +753,8 @@ function makeDrawer(key: 'G' | 'H', id: string, name: string, enName: string, cx
       }).translate(0, 0, 0.230);
       return [
         piece(frontGeo, 'matteWhite'),
-        boardBox([boxW, 0.006, bodyD], 'birchLight', [0, -0.046, bodyCenterZ]),
-        boardBox([boxW - 0.02, wallH, 0.012], 'matteWhite', [0, 0.002, bodyCenterZ - bodyD / 2 + 0.006]),
+        boardBox([boxW, 0.006, bodyD], 'birchLight', [0, 0.002 - wallH / 2 - 0.003, bodyCenterZ]),
+        boardBox([boxW - 0.024, wallH, 0.012], 'matteWhite', [0, 0.002, bodyCenterZ - bodyD / 2 + 0.006]),
         ...signs.flatMap((s) => [
           boardBox([0.012, wallH, bodyD], 'matteWhite', [s * (boxW / 2 - 0.006), 0.002, bodyCenterZ]),
           boardBox([0.005, 0.008, bodyD - 0.02], 'metal', [s * (boxW / 2 + 0.003), -0.036, bodyCenterZ], 0.0003),
@@ -800,7 +800,7 @@ unpack(pedBack, [1.28, backT / 2, -0.55], [quarter, 0, 0]);
 unpack(adjShelf, [1.28, panelT / 2, 0.02]);
 unpack(door, [0.12, panelT / 2, 0.56], [quarter, 0, 0]);
 unpack(wideDrawer, [-0.82, drawerH / 2, 0.80]);
-unpack(narrowDrawer, [-0.14, drawerH / 2, 0.80]);
+unpack(narrowDrawer, [-0.23, drawerH / 2, 0.80]);
 
 const hwKeys: Fastener[] = ['dowel', 'bolt', 'cam', 'leg-bolt', 'runner', 'runner-screw', 'shelf-pin', 'hinge', 'foot', 'grommet'];
 for (const [i, key] of hwKeys.entries()) {
@@ -810,7 +810,7 @@ for (const [i, key] of hwKeys.entries()) {
   for (const [j, p] of members.entries()) {
     const x = laneX + (j % 4) * 0.044;
     const z = laneZ + Math.floor(j / 4) * 0.048;
-    if (key === 'runner') unpack(p, [0.34 + j * 0.045, 0.01, 0.98]);
+    if (key === 'runner') unpack(p, [0.34 + j * 0.045, 0.01, 1.39]);
     else if (key === 'grommet') unpack(p, [x, 0.031, z]);
     else if (key === 'cam' || key === 'hinge') unpack(p, [x, 0.018, z]);
     else if (key === 'foot') unpack(p, [x, p.id.includes('-leg-') ? 0.004 : 0.0275, z]);

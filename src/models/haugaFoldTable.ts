@@ -85,7 +85,7 @@ function leg(z:number):Piece[] {
   const s=new THREE.Shape(); s.moveTo(-.016,0);s.lineTo(.016,0);s.lineTo(.023,.48);
   s.lineTo(.023,.725);s.lineTo(-.023,.725);s.lineTo(-.023,.48);s.closePath();
   return [{geometry:new THREE.ExtrudeGeometry(s,{depth:.042,bevelEnabled:true,bevelSize:.001,bevelThickness:.001,bevelSegments:2})
-    .translate(0,.001,z-.021),finish:'matteWhite'},block(.032,.002,.035,[0,.001,z],'rubber')];
+    .translate(0,.003,z-.021),finish:'matteWhite'},block(.032,.002,.035,[0,.001,z],'rubber')];
 }
 // U-shaped upper cutouts leave the sliding members free to traverse the right end frame.
 function slottedApron(): Piece {
@@ -134,7 +134,7 @@ action(bolts,'screw','收紧桌底四颗螺栓');
 const guides=signs.map((z,i)=>part('F','channel-'+i,'侧撑导槽','42 cm','rail',white,'rail',[.001,.704,z*.178],
   [0,-.10,z*.08],[-.89+i*.49,.023,.63],zero,object(()=>[
     block(.422,.037,.010,[0,0,-.018],'matteWhite'),block(.422,.037,.010,[0,0,.018],'matteWhite'),
-    block(.422,.005,.043,[0,-.016,0],'steel')],true)));
+    block(.422,.005,.026,[0,-.016,0],'steel')],true)));
 step('安装侧撑导槽','两条导槽平行安装在固定桌面底部，两端开口均与折翼方向一致。','托住导槽，分别从台底卸下。',guides,
   {kind:'wall-bracket',at:[.17,.697,.178],detail:'导槽中的滑道应平行'},{icon:'align',text:'保持两导槽间距一致，防止木撑卡住。'},{stagePose:inverted});
 action(guides,'snap','装好平行导槽');

@@ -353,7 +353,7 @@ function buildTopPanel(): Piece[] {
 
   const topGeo = createPanelGeometry(outline, horizontalT, bores);
   // Molded cable notch bezel trim & side rear back-panel retaining lips underneath top panel
-  const notchTrim = board([topSlotHalfWidth * 2 + 0.006, 0.004, 0.006], 'plasticLight', [0, horizontalT / 2 + 0.001, topSlotFront + 0.003], 0.0004);
+  const notchTrim = board([topSlotHalfWidth * 2 + 0.006, 0.004, 0.006], 'plasticLight', [0, horizontalT / 2 + 0.001, topSlotFront + 0.0025], 0.0004);
   const bayCenters = [-bayPitch, bayPitch];
   const grooveLips = bayCenters.flatMap((bx) =>
     [-grooveHalf - 0.0022, grooveHalf + 0.0022].map((dz) =>
@@ -661,7 +661,7 @@ const backs = [-1, 0, 1].map((bay) => {
       ikeaCode: bay === 0 ? '#100315' : '#100314',
       buildRotateAxis: 'y',
       buildRotationSteps: bay === 0 ? 2 : 0,
-      unpackPos: [0.88 + idx * 0.36, backT / 2, 0.02],
+      unpackPos: [0.92 + idx * 0.63, backT / 2, 0.02],
       unpackRot: [quarter, 0, 0],
     },
   );
@@ -782,7 +782,7 @@ const cams = wallXs.flatMap((x, i) =>
             ikeaCode: '#119030',
             stepIndex: 10,
             unpackPos: [
-              0.12 + (i % 4) * 0.06,
+              0.12 + i * 0.06 + side * 0.014,
               0.008,
               0.44 + (j * 2 + k) * 0.045,
             ],

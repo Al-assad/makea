@@ -87,7 +87,7 @@ export function buildFriheten(): FurnitureAssembly {
   for(const [i,s] of [-1,1].entries()){
     tracks.push(piece('track-'+i,'D','床架伸缩滑轨','rail','长 76 cm','镀锌钢','rail-pair',
       [left+s*.621,.111,-.282],zero,[s*.16,-.05,.22],[-.20+i*.12,.021,-.67],zero,()=>{
-        const out:Surface[]=[block(.008,.041,.76,steel),block(.024,.005,.754,steel,[-s*.009,-.018,0])];
+        const out:Surface[]=[block(.008,.041,.76,steel),block(.024,.005,.754,steel,[-s*.016,-.018,0])];
         for(const z of [-.31,0,.32])out.push(rod([-s*.006,0,z],[s*.006,0,z],.006,iron));
         return out;
       }));

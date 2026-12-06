@@ -176,7 +176,7 @@ function screws(code:string,name:string,sites:Vec3[],rotation:(p:Vec3)=>Vec3,axi
 }
 screws('F','坐垫底板',sides.flatMap(x=>sides.map(z=>[x*.11,.411,z*.089] as Vec3)),()=>zero,'y',0);
 const arms=sides.map((s,i)=>part('G','arm-'+i,'曲管短扶手','约 28 × 23 cm','rail','rail',[s*.233,.47,0],
-  [.30+i*.29,.048,.05],[0,0,quarter],[s*.19,.06,0],surfaceModel(()=>[
+  [.19+i*.49,.014,.05],[0,0,s*quarter],[s*.19,.06,0],surfaceModel(()=>[
     curve([[0,0,.081],[s*.033,.025,.091],[s*.048,.121,.087],[s*.047,.178,.047],[s*.044,.181,-.111],[s*.042,.168,-.144]],.010,'steel'),
     box(.052,.028,.169,[s*.045,.185,-.036],'terracotta'),box(.025,.054,.092,[0,0,.076],'metal')
   ])));

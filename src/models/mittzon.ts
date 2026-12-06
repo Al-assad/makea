@@ -74,15 +74,15 @@ const top=part('A','worktop','白桦饰面桌板','140 × 48 × 2.5 cm','panel',
 step('反扣桌面','铺平纸箱，将木纹面朝下，长边朝向自己。','抬起桌板，保护木纹面。',[top],
   {caution:{icon:'protect',text:'确认纸板上没有遗落螺栓，以免压伤木饰面。'}});
 task([top],'snap','反扣白桦桌面');
-const rail=part('B','spine','背部钢横梁','118 × 5 × 4 cm','rail','rail',[0,.779,-.105],[0,.026,-.43],zero,[0,-.13,-.17],
+const rail=part('B','spine','背部钢横梁','118 × 5 × 4 cm','rail','rail',[0,.779,-.105],[0,.034,-.43],zero,[0,-.13,-.17],
   surfaceModel(()=>[box(1.17,.05,.04),...sides.map(s=>box(.007,.066,.067,[s*.582,0,0]))]));
 step('摆放背横梁','将横梁放在桌面后部，保持两端连接板朝向桌腿。','从两侧框中间托出横梁。',[rail]);
 task([rail],'snap','摆正横梁');
 const legs=sides.map(s=>part('C','trestle-'+s,'圆管侧架','80 × 51 cm','leg','panel-tall',[s*.60,.417,0],
-  [s*1.17,.033,.04],[0,0,quarter],[s*.27,-.04,0],surfaceModel(()=>[
+  [s*1.17,.033,.04],[0,0,s*quarter],[s*.27,-.04,0],surfaceModel(()=>[
     tube([0,-.382,0],[0,.377,-.043],.025),
     tube([0,-.38,-.232],[0,-.38,.232],.019),
-    box(.057,.031,.49,[0,.392,-.01]),
+    box(.088,.031,.49,[s*.015,.392,-.01]),
     tube([0,.215,-.035],[0,.374,-.19],.013),box(.032,.062,.064,[-s*.020,.362,-.105]),
     ...sides.map(z=>tube([0,-.38,z*.232],[0,-.38,z*.24],.017,'rubber'))
   ])));
@@ -90,7 +90,7 @@ step('接合两侧钢架','把侧架上端钢板贴紧桌板，侧耳与横梁�
 legs.forEach((leg,i)=>task([leg],'snap',i?'安放右侧架':'安放左侧架'));
 function boltSet(cross: boolean) {
   const sites: Vec3[]=sides.flatMap(s=>cross?[.762,.795].map(y=>[s*.619,y,-.105] as Vec3):
-    [-.14,.16].map(z=>[s*.60,.794,z] as Vec3));
+    [-.14,.16].map(z=>[s*.637,.417+.392-.031/2-.0018,z] as Vec3));
   const items=sites.map((pos,i)=>part(cross?'D':'E',(cross?'rail':'top')+'-bolt-'+i,'内六角螺栓',cross?'M6 × 42 mm':'M6 × 38 mm','hardware','screw',pos,
     [-.17+i*.072,.007,1.1+(cross?0:.10)],[quarter,0,0],cross?[Math.sign(pos[0])*.14,0,0]:[0,-.15,0],
     (p,id)=>finalizeBuiltPart(id,createHexScrewGroup(cross?.042:.038,p.steel,p.socket,p.edge),false),
@@ -107,7 +107,7 @@ const pads=sides.flatMap(s=>sides.map((z,i)=>part('F','glide-'+s+'-'+i,'可调�
   ]),{material:'橡胶、镀锌钢',screwAxis:'y'})));
 step('旋入四个调平脚','用手将脚垫旋入两条底管，两端留出相同长度。','握住橡胶脚垫旋出。',pads,{hardwareBadge:{iconKind:'washer',count:4}});
 task(pads,'screw','调平四角脚垫');
-const tray=part('G','channel','嵌入式理线槽框','140 × 12 cm','rail','rail',[0,.835,-.24],[0,.032,-.68],zero,[0,.13,-.20],
+const tray=part('G','channel','嵌入式理线槽框','140 × 12 cm','rail','rail',[0,.835,-.24],[0,.060,-.68],zero,[0,.13,-.20],
   surfaceModel(()=>[
     ...sides.map(z=>box(1.4,.03,.013,[0,0,z*.0535])),
     ...sides.map(s=>box(.276,.03,.094,[s*.562,0,0])),

@@ -125,7 +125,7 @@ for (const [i, [sx, sz]] of corners.entries()) {
       center.toArray() as Vec3,
       rot,
       [sx * 0.115, -0.103, sz * 0.096],
-      [-0.41 + i * 0.149, 0.016, 0.345],
+      [-0.41 + i * 0.149, 0.026, 0.345],
       [Math.PI / 2, 0, 0],
       () => {
         const shape = [

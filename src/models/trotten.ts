@@ -24,7 +24,7 @@ step('将桌面反扣','桌面底部朝上，将长边放在留有翻转空间�
 task('铺平桌面',[top],'snap');
 
 const carriers=sides.map((s,i)=>part('B','top-carrier-'+i,'桌底托臂','52 × 5 cm','白色涂层钢','frame','rail',
-  [s*.465,1.181,0],[s*.73,.02,0],origin,[s*.19,-.08,0],()=>[
+  [s*.465,1.181,0],[s*.73,.063,0],origin,[s*.19,-.08,0],()=>[
     rounded(.052,.004,.524,[0,.017,0],steel),
     ...sides.map(side=>rounded(.004,.031,.43,[side*.024,-.0005,0],steel)),
     rounded(.087,.054,.082,[0,-.028,0],steel),drum(.034,.007,[0,-.058,0],'plasticLight')]));
@@ -57,7 +57,7 @@ task('套入左柱外管',[outer[0]],'slide-track'); task('套入右柱外管',[
 
 // Two different sections telescope along X, leaving a visible shoulder at the overlap.
 const beams=sides.map((s,i)=>part(i?'G':'F','beam-'+i,i?'横梁内节':'横梁外节',i?'49 × 4.4 cm':'49 × 5 cm','白色涂层钢','rail','rail',
-  [s*.225,1.146,0],[0,.028,.48+i*.086],origin,[s*.22,-.15,.13],()=>[
+  [s*.225,1.146,0],[0,.035,.48+i*.086],origin,[s*.22,-.15,.13],()=>[
     ...tube(i?.044:.05,.49,i?.030:.036,.002).map(p=>({geo:p.geo.rotateZ(quarterTurn),finish:p.finish})),
     rounded(.005,.067,.055,[s*.239,0,0],steel)]));
 step('滑合伸缩横梁','窄梁插进宽梁，拉开至两端安装片与齿轮座贴合。','先分开安装片，再抽出窄梁。',beams);
@@ -95,7 +95,7 @@ step('旋入微调脚','在长脚座前后端旋入调节脚，先让四个垫�
 task('旋入四只微调脚',glides,'screw');
 
 const crank=part('L','folding-crank','折叠手摇曲柄','32 cm 传杆','镀铬钢与塑料握柄','hardware','rail',
-  [.465,1.145,.032],[0,.019,.82],[0,quarterTurn,0],[.15,0,.32],()=>[
+  [.465,1.145,.032],[0,.094,.82],[0,quarterTurn,0],[.15,0,.32],()=>[
     shaft([0,0,0],[0,0,.30],.006,'steel',6),shaft([0,0,.295],[0,0,.322],.011,'socket'),
     shaft([0,0,.317],[0,-.081,.317],.007,'metal'),shaft([-.012,-.004,.316],[.012,-.004,.316],.007,'steel'),
     shaft([0,-.081,.311],[0,-.081,.389],.006,'steel'),shaft([0,-.081,.327],[0,-.081,.392],.012,'rubber'),

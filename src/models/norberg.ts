@@ -74,7 +74,7 @@ function drilledPlate(
 // Upright wall plane is z = -.30. The rear rail and pivot spine share that plane.
 const rail=part('A','wall-rail','墙面横向背条','74 × 8 cm',bracket,'rail','rail',
   [0,.677,wallZ+.011],[0,.012,-.60],[quarterTurn,0,0],[0,.12,-.15],()=>[
-    drilledPlate(.735,.08,.003,[[-.30,0],[.30,0]],-.0105),
+    drilledPlate(.735,.072,.003,[[-.30,0],[.30,0]],-.0105),
     rounded(.735,.004,.022,[0,.038,0],white),
     rounded(.735,.004,.022,[0,-.038,0],white),
   ]);
@@ -106,7 +106,7 @@ task('固定横向背条',fixings.slice(0,2),'screw');
 task('固定下方竖座',fixings.slice(2),'screw');
 
 const ledge=part('D','fixed-ledge','墙边固定窄台','74 × 9 cm','白色饰面板','panel','panel-wide',
-  [0,.729,-.254],[0,.011,-.42],origin,[0,.20,-.06],()=>[
+  [0,.729,-.254],[0,.036,-.42],origin,[0,.20,-.06],()=>[
     rounded(.74,.022,.092,origin,white),
     ...signs.map(s=>rounded(.038,.026,.027,[s*.28,-.023,-.029],white))]);
 guide(
