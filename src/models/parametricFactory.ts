@@ -66,6 +66,7 @@ type Stage = {
   tasks: Task[];
   stagePose?: { pos: Vec3; rot: Vec3 };
   partOverrides?: StepSpec['partOverrides'];
+  isolateParts?: boolean;
   caution?: StepCaution;
 };
 
@@ -1745,10 +1746,12 @@ function swivelOfficeChair(a: Assembly) {
   const prep = a.stage('认准圆角椅座底面', '将座面倒扣在软垫上，把座下连接板对准椅座底面四个螺孔。', '将椅座翻面保护饰面后拆下连接板。', '调节拉杆应位于坐姿右侧。', task([seat, boltBlock], 'x'));
   prep.stagePose = inverted;
   prep.partOverrides = {};
+  prep.isolateParts = true;
   const tighten = a.stage('锁紧座面下四颗螺丝', '从下方沿孔轴旋入四颗螺丝，逐颗交替收紧。', '将椅面倒扣并软垫保护，从下方逐颗退钉。', '收紧后将椅座套入气压柱顶端。', task(locks));
   tighten.stagePose = inverted;
   tighten.partOverrides = Object.fromEntries([seat, boltBlock].map(({ spec }) =>
     [spec.id, { pos: spec.assembledPos, rot: spec.assembledRot }]));
+  tighten.isolateParts = true;
   a.stage('安装上部组件', '依次对正安装靠背与左右扶手。', '先卸下左右扶手，再托住靠背拆离。', '靠背与扶手需左右对称收紧。', task(backrest, 'y'), task(arms, 'y'));
 }
 
@@ -2440,7 +2443,7 @@ export function createParametricFurnitureModel(item: IkeaCatalogItem): Furniture
   const view = fitCamera(w, d, h);
   const hero = fitCamera(w, d, h, true);
   const buildTasks: BuildTask[] = [];
-  const steps: StepSpec[] = a.stages.map(({ label, direction, undo, tip, tasks, stagePose, partOverrides, caution }, index) => {
+  const steps: StepSpec[] = a.stages.map(({ label, direction, undo, tip, tasks, stagePose, partOverrides, isolateParts, caution }, index) => {
     const stageParts = tasks.flatMap(({ pieces }) => pieces.map(({ spec }) => spec));
     const hardware = new Map<string, number>();
     stageParts.forEach((p) => {
@@ -2493,6 +2496,7 @@ export function createParametricFurnitureModel(item: IkeaCatalogItem): Furniture
       cameraTarget: view.target,
       stagePose: stagePose ?? uprightPose,
       partOverrides,
+      ...(isolateParts ? { isolateParts } : {}),
       ...(caution ? { caution } : {}),
     };
   });

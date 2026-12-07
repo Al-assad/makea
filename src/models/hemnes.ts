@@ -499,6 +499,7 @@ function step(
     index, title, description, tip, disassembleTitle, disassembleDescription, disassembleTip,
     partIds: ids(active), stagePose: st, needItems: needs, estimatedMinutesLeft: remaining, callouts,
     hardwareSummary: needs.filter(n => n.qty).map(n => `${n.name} × ${n.qty}`).join(' · '), ...cam, ...extra,
+    ...(overrides ? { isolateParts: true } : {}),
   });
 }
 

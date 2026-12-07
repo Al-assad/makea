@@ -688,22 +688,30 @@ export function stylePartObject(
   part.edges.forEach((edge) => {
     const lmat = edge.material as THREE.LineBasicMaterial;
     if (ghost) {
+      edge.visible = true;
       lmat.color.setHex(ghostAligned ? 0x0058a3 : 0xd99b26);
       lmat.opacity = 0.65;
       return;
     }
     if (selected) {
+      edge.visible = true;
       lmat.color.setHex(0x0058a3);
       lmat.opacity = 0.92;
     } else if (hovered) {
+      edge.visible = true;
       lmat.color.setHex(0x0058a3);
       lmat.opacity = 0.58;
     } else if (visualStyle === 'line-manual') {
+      edge.visible = true;
       lmat.color.setHex(0x1f252c);
       lmat.opacity = dimmed ? 0.24 : 0.82;
-    } else {
+    } else if (xray && part.isWood) {
+      edge.visible = true;
       lmat.color.setHex(0x4b4237);
-      lmat.opacity = xray && part.isWood ? 0.42 : dimmed ? 0.12 : 0.26;
+      lmat.opacity = 0.42;
+    } else {
+      edge.visible = false;
+      lmat.opacity = 0;
     }
   });
 }

@@ -327,7 +327,7 @@ const steps: StepSpec[] = STEPS.map((step, index) => {
     ...(index === 2 ? { title: '敲入两根下踏板木销', cameraPos: [0.82, 0.71, 1.07] as Vec3, cameraTarget: [0, 0.15, 0.19] as Vec3,
       loupe: { kind: 'dowel-tap' as const, anchorPos: allVisible['dowel-right'].pos, caption: '沿孔轴敲入一半' },
     } : {}),
-    ...(index === 2 || index === 3 ? { partOverrides: allVisible } : {}),
+    ...(index === 2 || index === 3 ? { partOverrides: allVisible, isolateParts: true } : {}),
     ...(index === 3 ? { partIds: [...step.partIds, ...dowelIds] } : {}),
     needItems: needs, callouts, estimatedMinutesLeft: minutes[index],
   };

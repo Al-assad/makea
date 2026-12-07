@@ -682,7 +682,8 @@ export function finalizeBuiltPart(
     seenEdgeMats.add(line);
     line.color.setHex(style.color);
     line.transparent = true;
-    line.opacity = style.opacity;
+    line.opacity = 0;
+    edge.visible = false;
     baseEdgeStates.set(edge, style);
   });
 
@@ -776,19 +777,26 @@ export function stylePartObject(
   for (const edge of part.edges) {
     const line = edge.material as THREE.LineBasicMaterial;
     if (ghost) {
+      edge.visible = true;
       line.color.setHex(ghostInk);
       line.opacity = manual ? 0.78 : 0.65;
     } else if (marked || hovered) {
+      edge.visible = true;
       line.color.setHex(accent);
       line.opacity = marked ? 0.96 : manual ? 0.83 : 0.58;
     } else if (manual) {
+      edge.visible = true;
       line.color.setHex(0x181816);
       line.opacity = dimmed ? 0.25 : activeStep ? 1 : 0.90;
-    } else {
+    } else if (xray && isBody) {
       const baseEdge = baseEdgeStates.get(edge);
       const baseOpacity = baseEdge ? baseEdge.opacity : 0.26;
+      edge.visible = true;
       line.color.setHex(baseEdge ? baseEdge.color : 0x4b4237);
-      line.opacity = xray && isBody ? Math.max(0.32, baseOpacity * 1.6) : dimmed ? baseOpacity * 0.46 : baseOpacity;
+      line.opacity = Math.max(0.32, baseOpacity * 1.6);
+    } else {
+      edge.visible = false;
+      line.opacity = 0;
     }
   }
 }

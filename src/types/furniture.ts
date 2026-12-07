@@ -169,8 +169,10 @@ export interface StepSpec {
   usesAllenKey?: boolean;
   /** Whole-assembly posture on the floor during this step (e.g. lying flat, face-down, upright) */
   stagePose?: { pos: Vec3; rot: Vec3 };
-  /** Per-part pose overrides for flat-lay sub-assembly prep steps (e.g. tapping dowels into A/B/C/D) */
+  /** Per-part pose overrides for this step (e.g. open lids, extended sofa-bed carriage, flat-lay prep) */
   partOverrides?: Record<string, PartPose>;
+  /** When true, only parts in partOverrides or partIds are visible on this step (isolated sub-assembly prep) */
+  isolateParts?: boolean;
   /** Classic IKEA top-left boxed hardware count badge */
   hardwareBadge?: { iconKind: string; count: number; label?: string };
   /** Clean structured 'You need' rows for the docked manual sidebar */

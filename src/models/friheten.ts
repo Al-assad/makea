@@ -192,13 +192,13 @@ export function buildFriheten(): FurnitureAssembly {
   }
 
   function stage(title:string, members:PartSpec[], action:BuildInteractionKind, detail:string, undo:string,
-    caution:string, focus:Vec3=members[0].assembledPos, overrides:StepSpec['partOverrides']={}) {
+    caution:string, focus:Vec3=members[0].assembledPos, overrides?:StepSpec['partOverrides']) {
     const first=members[0];
     const index=kit.step(title,detail,undo,detail,members,false,{
       cameraPos:[focus[0]+1.75,focus[1]+1.18,focus[2]+2.45],cameraTarget:focus,
       hardwareBadge:{iconKind:first.iconKind!,count:members.length,label:first.name},
       loupe:{kind:action==='screw'?'cam-bolt':action==='click-latch'?'cam-lock':'shelf-pin',anchorPos:focus,caption:detail},
-      caution:{icon:'align',text:caution},usesAllenKey:action==='screw',partOverrides:overrides,
+      caution:{icon:'align',text:caution},usesAllenKey:action==='screw',...(overrides ? {partOverrides:overrides} : {}),
     });
     kit.task(index,title,members,action);
   }

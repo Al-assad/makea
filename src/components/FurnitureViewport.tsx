@@ -1246,7 +1246,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       if (showcaseStartTime === undefined) showcaseStartTime = now;
       const showcaseElapsed = Math.max(0, now - showcaseStartTime);
 
-      const isFlatStage = mode === 'unpack' || Boolean(stage?.stagePose || stage?.partOverrides);
+      const isFlatStage = mode === 'unpack' || Boolean(stage?.stagePose || stage?.isolateParts);
       if (modeChanged || p.visualStyle !== lastStyle || isFlatStage !== lastFlatStage) {
         updateStageStyle(p.visualStyle, mode, isFlatStage);
         lastFlatStage = isFlatStage;
@@ -1721,12 +1721,13 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         const rawT = Math.min(1, guideAnimElapsedRef.current / 950);
         const eased = easeOutCubic(rawT);
 
+        const isolate = Boolean(stage?.isolateParts);
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
           const override = overrides?.[spec.id];
-          const isCurrent = overrides ? Boolean(stage?.partIds.includes(spec.id)) : spec.stepIndex === stageIndex;
-          const isVisible = overrides ? Boolean(override || isCurrent) : isCurrent || spec.stepIndex < guideIndex;
+          const isCurrent = Boolean(stage?.partIds.includes(spec.id)) || (!isolate && spec.stepIndex === stageIndex);
+          const isVisible = isolate ? Boolean(override || isCurrent) : isCurrent || spec.stepIndex < guideIndex;
           obj.group.visible = isVisible;
           if (!isVisible) return;
 
@@ -1778,6 +1779,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
         const snapDt = st.snapStart > 0 ? (now - st.snapStart) / 1000 : 10;
 
+        const isolate = Boolean(stage?.isolateParts);
         currentModel.parts.forEach((spec) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
@@ -1787,12 +1789,12 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           const rot = override?.rot ?? spec.assembledRot;
           const approach = override?.approachOffset ?? spec.approachOffset;
           const inTask = activeTask?.partIds.includes(spec.id) ?? false;
-          if (overrides && !override && !stage?.partIds.includes(spec.id)) {
+          if (isolate && !override && !stage?.partIds.includes(spec.id)) {
             obj.group.visible = false;
             return;
           }
 
-          if (builtSet.has(spec.id) || (override && !inTask)) {
+          if (builtSet.has(spec.id) || (isolate && override && !inTask)) {
             obj.group.visible = true;
             obj.group.position.lerp(position.set(...base), 0.24);
             obj.group.rotation.set(...rot);

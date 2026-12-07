@@ -405,6 +405,7 @@ function guide(
     index, title, description, tip, disassembleTitle, disassembleDescription, disassembleTip,
     partIds: ids(active), hardwareSummary: needItems.filter(item => item.qty).map(item => `${item.name} × ${item.qty}`).join(' · '),
     stagePose, estimatedMinutesLeft: remaining, needItems, callouts, ...features,
+    ...(features.partOverrides ? { isolateParts: true } : {}),
     ...frame(visible, placement, stagePose, stagePose === upright ? [.55, index < 2 ? 2 : .27, 1] : [.44, 1.35, 1]),
   });
 }
