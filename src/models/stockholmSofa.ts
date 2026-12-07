@@ -30,7 +30,7 @@ function shape(make:()=>Shape[]):Draw {
       const edge=new T.LineSegments(new T.EdgesGeometry(geo,55),p.edge.clone());edge.position.copy(mesh.position);
       group.add(mesh,edge);meshes.push(mesh);edges.push(edge);
     }
-    return finalizeBuiltPart(id,{group,meshes,edges},false);
+    return finalizeBuiltPart(id,{group,meshes,edges},true);
   };
 }
 const bolt=(length:number):Draw=>(p,id)=>finalizeBuiltPart(id,createHexScrewGroup(length,p.matteCharcoal,p.socket,p.edge),false);

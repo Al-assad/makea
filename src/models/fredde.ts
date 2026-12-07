@@ -39,7 +39,7 @@ function surfaceModel(pieces: () => Piece[]): Maker {
       const outline = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 42), palette.edge.clone());
       group.add(mesh, outline); meshes.push(mesh); edges.push(outline);
     }
-    return finalizeBuiltPart(id, { group, meshes, edges }, false);
+    return finalizeBuiltPart(id, { group, meshes, edges }, true);
   };
 }
 function part(code: string, suffix: string, name: string, dimensions: string, category: PartSpec['category'], iconKind: string,

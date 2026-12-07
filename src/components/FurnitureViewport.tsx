@@ -518,6 +518,17 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       ? new Map()
       : currentModel.buildParts();
 
+    // Derive body-vs-hardware classification from PartSpec.category so every
+    // model (fabric, steel, plastic, glass, wood) turns its body translucent in
+    // X-ray mode while keeping all hardware (including wooden dowels) highlighted.
+    currentModel.parts.forEach((spec) => {
+      const isBody = spec.category !== 'hardware';
+      const built = partsMap.get(spec.id);
+      if (built) built.isWood = isBody;
+      const ghost = ghostMap.get(spec.id);
+      if (ghost) ghost.isWood = isBody;
+    });
+
     const ownerGroups = new WeakMap<THREE.Mesh, THREE.Group>();
     const interactiveMeshes: THREE.Mesh[] = [];
     const ghostMeshes: THREE.Mesh[] = [];

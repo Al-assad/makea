@@ -520,6 +520,7 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEn
 
 const baseSurfaceStates = new WeakMap<THREE.Mesh, {
   opacity: number; transparent: boolean; depthWrite: boolean; roughness: number; metalness: number;
+  sheen: number | null;
   polygonOffset: boolean; polygonOffsetFactor: number; polygonOffsetUnits: number;
 }>();
 
@@ -620,7 +621,10 @@ function baseSurfaceState(mesh: THREE.Mesh, mat: THREE.MeshStandardMaterial) {
   let state = baseSurfaceStates.get(mesh);
   if (!state) {
     const { opacity, transparent, depthWrite, roughness, metalness, polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = mat;
-    state = { opacity, transparent, depthWrite, roughness, metalness, polygonOffset, polygonOffsetFactor, polygonOffsetUnits };
+    const sheen = 'sheen' in mat && typeof (mat as THREE.MeshPhysicalMaterial).sheen === 'number'
+      ? (mat as THREE.MeshPhysicalMaterial).sheen
+      : null;
+    state = { opacity, transparent, depthWrite, roughness, metalness, sheen, polygonOffset, polygonOffsetFactor, polygonOffsetUnits };
     baseSurfaceStates.set(mesh, state);
   }
   return state;
@@ -707,9 +711,11 @@ export function stylePartObject(
     ghost?: boolean;
     ghostAligned?: boolean;
     dimmed?: boolean;
+    isHardware?: boolean;
   },
 ) {
-  const { visualStyle, xray, selected, hovered, highlighted, activeStep, ghost, ghostAligned, dimmed } = opts;
+  const { visualStyle, xray, selected, hovered, highlighted, activeStep, ghost, ghostAligned, dimmed, isHardware } = opts;
+  const isBody = isHardware !== undefined ? !isHardware : part.isWood;
   const manual = visualStyle === 'line-manual';
   const marked = selected || highlighted;
   const accent = 0x0058a3;
@@ -720,7 +726,7 @@ export function stylePartObject(
     const mat = mesh.material as THREE.MeshStandardMaterial;
     const base = baseSurfaceState(mesh, mat);
     const map = manual ? null : part.baseMaps.get(mesh) ?? null;
-    const xraySurface = xray && (part.isWood || base.transparent);
+    const xraySurface = xray && isBody;
     const fade = ghost ? (manual ? 0.16 : ghostAligned ? 0.34 : 0.22) : xraySurface ? 0.22 : dimmed ? 0.32 : 1;
     const transparent = base.transparent || fade < 1;
     if (mat.map !== map || mat.transparent !== transparent) {
@@ -735,9 +741,12 @@ export function stylePartObject(
     mat.polygonOffsetUnits = ghost ? 2 : base.polygonOffsetUnits;
     mat.roughness = manual ? 0.94 : base.roughness;
     mat.metalness = manual ? 0 : base.metalness;
+    if (base.sheen !== null) {
+      (mat as THREE.MeshPhysicalMaterial).sheen = manual || ghost || xraySurface ? 0 : base.sheen;
+    }
     const sheenUniform = darkSheenUniforms.get(mat);
     if (sheenUniform) {
-      sheenUniform.value = manual || ghost ? 0 : sheenUniform.base;
+      sheenUniform.value = manual || ghost || xraySurface ? 0 : sheenUniform.base;
     }
 
     if (ghost) {
@@ -747,15 +756,15 @@ export function stylePartObject(
       continue;
     }
 
-    const paperColor = part.isDowel ? 0xd9bc8c : part.isWood ? 0xfcfbf7 : 0xd6dce3;
+    const paperColor = part.isDowel ? 0xd9bc8c : isBody ? 0xfcfbf7 : 0xd6dce3;
     mat.color.setHex(manual ? paperColor : part.baseColors.get(mesh) ?? 0xefe2cc);
     if (marked || hovered) {
       mat.emissive.setHex(manual ? 0x7cbae9 : accent);
       mat.emissiveIntensity = manual ? (marked ? 0.085 : 0.045) : selected ? 0.26 : highlighted ? 0.20 : 0.14;
     } else if (activeStep) {
       mat.emissive.setHex(manual ? 0xf5deb0 : 0xe5b526);
-      mat.emissiveIntensity = manual ? 0.06 : part.isWood ? 0.12 : 0.30;
-    } else if (xray && !part.isWood) {
+      mat.emissiveIntensity = manual ? 0.06 : isBody ? 0.12 : 0.30;
+    } else if (xray && !isBody) {
       mat.emissive.setHex(accent);
       mat.emissiveIntensity = manual ? 0.085 : 0.24;
     } else {
@@ -779,7 +788,7 @@ export function stylePartObject(
       const baseEdge = baseEdgeStates.get(edge);
       const baseOpacity = baseEdge ? baseEdge.opacity : 0.26;
       line.color.setHex(baseEdge ? baseEdge.color : 0x4b4237);
-      line.opacity = xray && part.isWood ? Math.max(0.32, baseOpacity * 1.6) : dimmed ? baseOpacity * 0.46 : baseOpacity;
+      line.opacity = xray && isBody ? Math.max(0.32, baseOpacity * 1.6) : dimmed ? baseOpacity * 0.46 : baseOpacity;
     }
   }
 }
