@@ -22,7 +22,7 @@ import type {
   UnpackChecklistItem,
   Vec3,
 } from '../types/furniture';
-import { createPanelGeometry, rectangularOutline, type PanelBore } from './lack';
+import { createPanelGeometry, rectangularOutline, type PanelBore } from './panelGeometry';
 
 /**
  * Authentic IKEA POÄNG Armchair (292.408.23) — Noboru Nakamura's cantilevered bentwood classic.
@@ -470,12 +470,14 @@ const cushion = register('E', 'poang-cushion', '连体燕麦白坐背软垫', 'C
     const straps: Piece[] = [0.10, 0.44, 0.80].map((t) => {
       const idx = Math.floor((cushionCenter.length - 1) * t);
       const p = cushionCenter[idx];
-      const tan = cushionCenter[Math.min(cushionCenter.length - 1, idx + 1)].clone().sub(p).normalize();
+      const prev = cushionCenter[Math.max(0, idx - 1)];
+      const next = cushionCenter[Math.min(cushionCenter.length - 1, idx + 1)];
+      const tan = next.clone().sub(prev).normalize();
       return {
         geometry: new THREE.BoxGeometry(0.14, 0.004, 0.042),
         surface: 'matteCharcoal' as const,
-        position: [0, p.y - tan.x * 0.026, p.x + tan.y * 0.026] as Vec3,
-        rotation: [Math.atan2(tan.y, -tan.x) - quarter, 0, 0] as Vec3,
+        position: [0, p.y + tan.x * 0.032, p.x - tan.y * 0.032] as Vec3,
+        rotation: [Math.atan2(tan.y, -tan.x), 0, 0] as Vec3,
       };
     });
     return [{ geometry: cushionGeo, surface: 'linen' }, { geometry: weltGeo, surface: 'matteWarmGrey' }, ...straps];

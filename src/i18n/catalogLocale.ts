@@ -146,6 +146,10 @@ const PRODUCT_NAMES = table(`
 折叠办公桌|Foldable desk|折りたたみデスク|접이식 책상|Klappschreibtisch|Hopfällbart skrivbord
 工作台|Work bench|ワークベンチ|작업대|Werkbank|Arbetsbänk
 电竞桌和椅子|Gaming desk and chair|ゲーミングデスク＆チェア|게이밍 책상과 의자|Gaming-Schreibtisch und Stuhl|Gamingbord och stol
+沙发|Sofa|ソファ|소파|Sofa|Soffa
+双人沙发|2-seat sofa|2人掛けソファ|2인용 소파|2er-Sofa|2-sitssoffa
+三人沙发|3-seat sofa|3人掛けソファ|3인용 소파|3er-Sofa|3-sitssoffa
+沙发床|Sofa-bed|ソファベッド|소파베드|Schlafsofa|Bäddsoffa
 `);
 
 const DEFAULT_NAME: Record<FurnitureCategory, string> = {

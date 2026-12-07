@@ -16,16 +16,20 @@ export function ScaleSlider({ value, onChange, label }: ScaleSliderProps) {
   return (
     <label className="caliper">
       <span>{label ?? t('explode')}</span>
-      <input type="range" min={0} max={100} value={percent} aria-valuetext={valueText}
-        style={{ '--caliper-value': `${percent}%` } as CSSProperties}
-        onPointerDown={() => { bucket.current = Math.round(value * 10); }}
-        onChange={(event) => {
-          const next = Number(event.currentTarget.value) / 100;
-          const notch = Math.round(next * 10);
-          if (notch !== bucket.current) soundEngine.playSliderTick(next);
-          bucket.current = notch;
-          onChange(next);
-        }} />
+      <span className="caliper-control" style={{ '--caliper-value': `${percent}%` } as CSSProperties}>
+        <span className="caliper-track" aria-hidden="true">
+          <span className="caliper-fill" />
+        </span>
+        <input type="range" min={0} max={100} value={percent} aria-valuetext={valueText}
+          onPointerDown={() => { bucket.current = Math.round(value * 10); }}
+          onChange={(event) => {
+            const next = Number(event.currentTarget.value) / 100;
+            const notch = Math.round(next * 10);
+            if (notch !== bucket.current) soundEngine.playSliderTick(next);
+            bucket.current = notch;
+            onChange(next);
+          }} />
+      </span>
       <output>{percent}%</output>
     </label>
   );

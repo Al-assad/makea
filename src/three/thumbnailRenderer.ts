@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FurnitureModelDefinition } from '../types/furniture';
+import { STUDIO_ENV_INTENSITY, createStudioEnvironment } from './materials';
 
 /**
  * Shared offscreen low-poly 3D thumbnail renderer.
@@ -50,11 +51,14 @@ function ensureRenderer(): boolean {
 
     const scene = new THREE.Scene();
     scene.background = null;
+    const studioEnv = createStudioEnvironment(renderer);
+    scene.environment = studioEnv.texture;
+    scene.environmentIntensity = STUDIO_ENV_INTENSITY;
 
-    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xe8dec9, 1.38);
+    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xe8dec9, 1.14);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff9ee, 1.06);
+    const key = new THREE.DirectionalLight(0xfff9ee, 0.98);
     key.position.set(2.1, 3.5, 2.4);
     key.castShadow = true;
     key.shadow.mapSize.set(512, 512);
@@ -65,6 +69,10 @@ function ensureRenderer(): boolean {
     const fill = new THREE.DirectionalLight(0xdcebff, 0.54);
     fill.position.set(-2.2, 1.6, -1.6);
     scene.add(fill);
+
+    const camFill = new THREE.DirectionalLight(0xf6f2ea, 0.44);
+    camFill.position.set(2.4, 1.8, 1.2);
+    scene.add(camFill);
 
     const floorGeo = new THREE.PlaneGeometry(12, 12);
     const floorMat = new THREE.ShadowMaterial({ opacity: 0.13, color: 0x3b3123 });

@@ -20,10 +20,13 @@ import type {
   VisualStyle,
 } from '../types/furniture';
 import {
+  STUDIO_ENV_INTENSITY,
   createAllenKeyObject,
   createScrewdriverObject,
+  createStudioEnvironment,
   createWoodenMalletObject,
   stylePartObject,
+  type StudioEnvironmentHandle,
 } from '../three/materials';
 import { useLocale } from '../i18n';
 
@@ -37,6 +40,8 @@ export interface FurnitureViewportProps {
   visualStyle: VisualStyle;
   xray?: boolean;
   explode?: number; // 0..1
+  /** True while user directly scrubs the explode slider for 1:1 linear response. */
+  explodeImmediate?: boolean;
   autoBreathExplode?: boolean;
   selectedPartId?: string | null;
   highlightedPartIds?: string[];
@@ -72,6 +77,17 @@ export interface FurnitureViewportProps {
   overlayCallbackRef?: React.MutableRefObject<((overlay: ProjectedStageOverlay) => void) | null>;
 }
 
+const LOUPE_RING_DIRS: readonly THREE.Vector3[] = (() => {
+  const dirs: THREE.Vector3[] = [];
+  for (const elev of [0.28, 0.58, 0.04, -0.22]) {
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      dirs.push(new THREE.Vector3(Math.cos(ang), elev, Math.sin(ang)).normalize());
+    }
+  }
+  return dirs;
+})();
+
 function isMacroInteraction(interaction: BuildInteractionKind | undefined) {
   return interaction === 'cam-lock' || interaction === 'screw'
     || interaction === 'tap-hammer' || interaction === 'click-latch';
@@ -79,6 +95,13 @@ function isMacroInteraction(interaction: BuildInteractionKind | undefined) {
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
+}
+
+// Instant response (zero perceived latency) with a long, silky nonlinear deceleration tail.
+const EXPO_NORM = 1 - Math.pow(2, -9);
+function easeOutExpoSoft(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c >= 1 ? 1 : (1 - Math.pow(2, -9 * c)) / EXPO_NORM;
 }
 
 function getResponsiveCamPos(
@@ -137,7 +160,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
   const gap = Math.max(0.035, model.meta.floorRingRadius * 0.10);
   for (const part of model.parts) {
     const item = objects.get(part.id);
-    if (!item || (!part.unpackPos && part.category === 'hardware')) continue;
+    if (!item) continue;
     const { group } = item;
     const previousPosition = group.position.clone();
     const previousRotation = group.quaternion.clone();
@@ -146,7 +169,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
     group.removeFromParent();
     group.position.set(...zero);
     group.rotation.set(...(part.unpackRot ?? (part.unpackPos ? zero : part.assembledRot)));
-    pieceBounds.setFromObject(group);
+    pieceBounds.setFromObject(group, true);
     let rot = part.unpackRot ?? (part.unpackPos ? zero : part.assembledRot);
     if (!part.unpackPos && !part.unpackRot) {
       const { min, max } = pieceBounds;
@@ -156,7 +179,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
       if (height > Math.min(width, depth)) {
         group.rotateOnWorldAxis(width < depth ? flattenWidthAxis : flattenDepthAxis, Math.PI / 2);
         rot = [group.rotation.x, group.rotation.y, group.rotation.z];
-        pieceBounds.setFromObject(group);
+        pieceBounds.setFromObject(group, true);
       }
     }
     group.position.copy(previousPosition);
@@ -165,8 +188,10 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
 
     if (pieceBounds.isEmpty()) continue;
     if (part.unpackPos) {
-      poses.set(part.id, { pos: part.unpackPos, rot });
-      workArea.union(pieceBounds.translate(new THREE.Vector3(...part.unpackPos)));
+      const [x, y, z] = part.unpackPos;
+      const pos: Vec3 = [x, Math.max(y, -pieceBounds.min.y), z];
+      poses.set(part.id, { pos, rot });
+      workArea.union(pieceBounds.translate(new THREE.Vector3(...pos)));
     } else {
       tiles.push({ part, rot, bounds: pieceBounds.clone() });
     }
@@ -207,7 +232,7 @@ function layOutParts(model: FurnitureModelDefinition, objects: Map<string, Built
     const radius = model.meta.floorRingRadius;
     workArea.set(new THREE.Vector3(-radius, 0, -radius), new THREE.Vector3(radius, 0, radius));
   }
-  return { poses, workArea };
+  return { poses, workArea, hasAutoTiles: tiles.length > 0 };
 }
 
 export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
@@ -259,6 +284,69 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     }
   }, [props.wobbleTestToken]);
 
+  const stageRef = useRef<{
+    renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera;
+    hemiLight: THREE.HemisphereLight; keyLight: THREE.DirectionalLight;
+    fillLight: THREE.DirectionalLight; camFillLight: THREE.DirectionalLight;
+    studioEnv: StudioEnvironmentHandle;
+  } | null>(null);
+  useEffect(() => {
+    const container = containerRef.current!;
+    const camera = new THREE.PerspectiveCamera(
+      35,
+      container.clientWidth / Math.max(1, container.clientHeight),
+      0.05,
+      25,
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xfffdf7, 0xe8dec9, 1.12);
+
+    const keyLight = new THREE.DirectionalLight(0xfff9ee, 0.96);
+    keyLight.position.set(2.0, 3.4, 2.3);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.4;
+    keyLight.shadow.camera.far = 11;
+    keyLight.shadow.camera.left = -1.9;
+    keyLight.shadow.camera.right = 1.9;
+    keyLight.shadow.camera.top = 2.5;
+    keyLight.shadow.camera.bottom = -1.5;
+    keyLight.shadow.bias = -0.00045;
+    keyLight.shadow.radius = 4.2;
+
+    const fillLight = new THREE.DirectionalLight(0xdcebff, 0.5);
+    fillLight.position.set(-2.2, 1.6, -1.5);
+
+    // Subtle camera-offset fill light so orbiting to the shadow side of dark models
+    // keeps clear face separation between orthogonal surfaces.
+    const camFillLight = new THREE.DirectionalLight(0xf6f2ea, 0.48);
+    camFillLight.position.set(1.6, 1.8, 2.4);
+
+    const studioEnv = createStudioEnvironment(renderer);
+
+    stageRef.current = { renderer, camera, hemiLight, keyLight, fillLight, camFillLight, studioEnv };
+    return () => {
+      studioEnv.dispose();
+      keyLight.shadow.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+      stageRef.current = null;
+    };
+  }, []);
+
   // Rebuild Three.js scene cleanly whenever `model.meta.id` or `variant` changes
   useEffect(() => {
     const container = containerRef.current;
@@ -292,29 +380,11 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const scene = new THREE.Scene();
     scene.background = null;
 
-    const camera = new THREE.PerspectiveCamera(
-      35,
-      container.clientWidth / Math.max(1, container.clientHeight),
-      0.05,
-      25,
-    );
-    camera.position.set(
-      ...getResponsiveCamPos(initCamPos, container, initCamTarget, showcaseMode),
-    );
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    container.appendChild(renderer.domElement);
-
+    const stage = stageRef.current!;
+    const { camera, renderer, hemiLight, keyLight, fillLight, camFillLight, studioEnv } = stage;
+    scene.environment = studioEnv.texture;
+    scene.environmentIntensity = STUDIO_ENV_INTENSITY;
+    camera.position.set(...getResponsiveCamPos(initCamPos, container, initCamTarget, showcaseMode));
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.068;
@@ -339,7 +409,19 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     let explodeVal = propsRef.current.explode ?? 0;
     let explodeVel = 0;
     let lastExplodeProp = explodeVal;
+    let explodeTweenActive = false;
+    let explodeTweenFrom = explodeVal;
+    let explodeTweenTo = explodeVal;
+    let explodeTweenElapsed = 0;
+    let explodeTweenDuration = 900;
     let explodeFrameActive = lastExplodeProp > 0.001 || Boolean(propsRef.current.autoBreathExplode);
+    const partTransition = {
+      active: false,
+      dir: 'to-unpack' as 'to-unpack' | 'to-inspect',
+      elapsed: 0,
+      duration: 900,
+      starts: new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion }>(),
+    };
     const preExplodeTarget = new THREE.Vector3(...initCamTarget);
     let preExplodeDist = camera.position.distanceTo(controls.target);
     let explodedBox: THREE.Box3 | undefined;
@@ -369,27 +451,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     controls.addEventListener('end', onControlEnd);
 
     // Warm Cozy Low-Poly Game Lighting
-    const hemiLight = new THREE.HemisphereLight(0xfffdf7, 0xe8dec9, 1.32);
-    scene.add(hemiLight);
-
-    const keyLight = new THREE.DirectionalLight(0xfff9ee, 1.04);
-    keyLight.position.set(2.0, 3.4, 2.3);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.camera.near = 0.4;
-    keyLight.shadow.camera.far = 11;
-    keyLight.shadow.camera.left = -1.9;
-    keyLight.shadow.camera.right = 1.9;
-    keyLight.shadow.camera.top = 2.5;
-    keyLight.shadow.camera.bottom = -1.5;
-    keyLight.shadow.bias = -0.00045;
-    keyLight.shadow.radius = 4.2;
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xdcebff, 0.5);
-    fillLight.position.set(-2.2, 1.6, -1.5);
-    scene.add(fillLight);
-
+    scene.add(hemiLight, keyLight, fillLight, camFillLight);
     // Cozy Low-Poly Circular Wooden Turntable Pedestal + Soft Shadow Catcher
     const floorGeo = new THREE.PlaneGeometry(10, 10);
     const floorMat = new THREE.ShadowMaterial({ opacity: 0.11, color: 0x3b3123 });
@@ -440,7 +502,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     prepOutline.visible = false;
     scene.add(prepOutline);
 
-    const spawnDropStart = showcaseMode ? performance.now() : 0;
+    // Anchor showcase entrance, sway, and breath-explode to this model's first frame
+    // so switching tabs always starts fully assembled instead of at a random phase.
+    let showcaseStartTime: number | undefined;
 
     // Build Furniture Parts + Ghost Parts
     const furnitureRoot = new THREE.Group();
@@ -662,6 +726,20 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     const viewDir = new THREE.Vector3();
     const loupeCamera = new THREE.PerspectiveCamera(28, 1, 0.02, 12);
     const liveAnchor = new THREE.Vector3();
+    const loupeRayDir = new THREE.Vector3();
+    const loupeCandPos = new THREE.Vector3();
+    const loupeWorldApproach = new THREE.Vector3();
+    const loupeTangent = new THREE.Vector3();
+    const loupeBitangent = new THREE.Vector3();
+    const loupeCurrentDir = new THREE.Vector3();
+    const loupeGoalDir = new THREE.Vector3();
+    let loupeCurrentDist = 0.27;
+    let loupeGoalDist = 0.27;
+    let loupeTaskId: string | undefined;
+    const loupeVisibleMeshes: THREE.Mesh[] = [];
+    const loupeBlockingGroups: THREE.Group[] = [];
+    const loupeCandList: THREE.Vector3[] = Array.from({ length: 40 }, () => new THREE.Vector3());
+    const loupeRingSorted: THREE.Vector3[] = [...LOUPE_RING_DIRS];
     const loupeCanvas = loupeCanvasRef.current;
     let loupeContext: CanvasRenderingContext2D | null | undefined;
     const overlay: ProjectedStageOverlay = { loupeAnchor: null, callouts: [] };
@@ -733,10 +811,13 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       prepOutline.visible = !showcaseMode && manual && mode === 'unpack';
       hemiLight.color.copy(manual ? paperSky : warmSky);
       hemiLight.groundColor.copy(manual ? paperBounce : warmBounce);
-      hemiLight.intensity = manual ? 2.15 : 1.32;
+      hemiLight.intensity = manual ? 2.15 : 1.12;
       keyLight.color.copy(manual ? paperSky : warmKey);
-      keyLight.intensity = manual ? 0.62 : 1.04;
+      keyLight.intensity = manual ? 0.62 : 0.96;
       fillLight.intensity = manual ? 0.35 : 0.5;
+      camFillLight.intensity = manual ? 0 : 0.48;
+      scene.environment = manual ? null : studioEnv.texture;
+      scene.environmentIntensity = manual ? 0 : STUDIO_ENV_INTENSITY;
       renderer.toneMapping = manual ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     }
 
@@ -871,9 +952,116 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       notifyCameraMoved(true);
     }
 
-    function renderLiveLoupe(primary: THREE.Group | undefined, manual: boolean) {
-      if (!loupeCanvas || !primary?.visible || !canvasWidth || !canvasHeight) {
+    function findLoupeBlockers(
+      camPos: THREE.Vector3,
+      primaryPartId: string,
+      minClearance: number,
+      activeTaskIds?: readonly string[],
+      outGroups?: THREE.Group[],
+    ): boolean {
+      if (outGroups) outGroups.length = 0;
+      loupeRayDir.copy(liveAnchor).sub(camPos);
+      const dist = loupeRayDir.length();
+      if (dist < 1e-4) return false;
+      loupeRayDir.divideScalar(dist);
+      raycaster.set(camPos, loupeRayDir);
+      raycaster.near = 0;
+      raycaster.far = dist;
+      const hits = raycaster.intersectObjects(loupeVisibleMeshes, false);
+      raycaster.far = Infinity;
+      let blocked = false;
+      for (let i = 0; i < hits.length; i++) {
+        const hit = hits[i];
+        const hitPartId = hit.object.userData.partId as string | undefined;
+        if (!hitPartId || hitPartId === primaryPartId) continue;
+        if (dist - hit.distance < minClearance) continue;
+        if (outGroups) {
+          if (activeTaskIds?.includes(hitPartId)) continue;
+          const grp = ownerGroups.get(hit.object as THREE.Mesh);
+          if (grp && !outGroups.includes(grp)) outGroups.push(grp);
+        } else {
+          return true;
+        }
+        blocked = true;
+      }
+      return blocked;
+    }
+
+    function collectLoupeBlockingGroups(
+      camPos: THREE.Vector3,
+      primaryPartId: string,
+      activeTaskIds: readonly string[],
+      outGroups: THREE.Group[],
+    ) {
+      // Only hide foreground parts well in front of the joint; preserve the host panel near the anchor.
+      findLoupeBlockers(camPos, primaryPartId, 0.025, activeTaskIds, outGroups);
+    }
+
+    function isLoupeRayClear(camPos: THREE.Vector3, primaryPartId: string): boolean {
+      if (camPos.y < 0.02) return false;
+      return !findLoupeBlockers(camPos, primaryPartId, 0.012);
+    }
+
+    function findClearLoupePose(
+      baseDir: THREE.Vector3,
+      primaryPartId: string,
+      approachArr: Vec3,
+      outDir: THREE.Vector3,
+    ): number | null {
+      let count = 0;
+      loupeWorldApproach.set(...approachArr).applyQuaternion(assemblyPivot.quaternion);
+      if (loupeWorldApproach.lengthSq() > 1e-6) {
+        loupeWorldApproach.normalize();
+        // Build orthonormal frame around worldApproach to sample 3/4 angles
+        loupeTangent.copy(baseDir).addScaledVector(loupeWorldApproach, -baseDir.dot(loupeWorldApproach));
+        if (loupeTangent.lengthSq() < 1e-4) {
+          loupeTangent.set(0, 1, 0).addScaledVector(loupeWorldApproach, -loupeWorldApproach.y);
+          if (loupeTangent.lengthSq() < 1e-4) loupeTangent.set(1, 0, 0);
+        }
+        loupeTangent.normalize();
+        loupeBitangent.crossVectors(loupeWorldApproach, loupeTangent).normalize();
+
+        // Preferred 3/4 view tilted ~32° toward main camera, then side tilts, then axial
+        const cos32 = 0.848;
+        const sin32 = 0.530;
+        loupeCandList[count++].copy(loupeWorldApproach).multiplyScalar(cos32).addScaledVector(loupeTangent, sin32).normalize();
+        loupeCandList[count++].copy(loupeWorldApproach).multiplyScalar(cos32).addScaledVector(loupeBitangent, sin32).normalize();
+        loupeCandList[count++].copy(loupeWorldApproach).multiplyScalar(cos32).addScaledVector(loupeBitangent, -sin32).normalize();
+        loupeCandList[count++].copy(loupeWorldApproach).multiplyScalar(cos32).addScaledVector(loupeTangent, -sin32).normalize();
+        loupeCandList[count++].copy(loupeWorldApproach);
+      }
+
+      loupeRingSorted.sort((a, b) => {
+        const aScore = a.dot(baseDir) + (loupeWorldApproach.lengthSq() > 1e-6 && a.dot(loupeWorldApproach) > 0.15 ? 0.25 : 0);
+        const bScore = b.dot(baseDir) + (loupeWorldApproach.lengthSq() > 1e-6 && b.dot(loupeWorldApproach) > 0.15 ? 0.25 : 0);
+        return bScore - aScore;
+      });
+      for (let i = 0; i < loupeRingSorted.length && count < loupeCandList.length; i++) {
+        loupeCandList[count++].copy(loupeRingSorted[i]);
+      }
+
+      for (const dist of [0.27, 0.18, 0.13]) {
+        for (let i = 0; i < count; i++) {
+          loupeCandPos.copy(liveAnchor).addScaledVector(loupeCandList[i], dist);
+          if (isLoupeRayClear(loupeCandPos, primaryPartId)) {
+            outDir.copy(loupeCandList[i]);
+            return dist;
+          }
+        }
+      }
+      return null;
+    }
+
+    function renderLiveLoupe(
+      primary: THREE.Group | undefined,
+      activeTask: BuildTask | undefined,
+      stage: StepSpec | undefined,
+      manual: boolean,
+      elapsed: number,
+    ) {
+      if (!loupeCanvas || !primary?.visible || !activeTask || !canvasWidth || !canvasHeight) {
         if (loupeCanvas && loupeCanvas.style.display !== 'none') loupeCanvas.style.display = 'none';
+        loupeTaskId = undefined;
         return false;
       }
       if (loupeCanvas.style.display === 'none') loupeCanvas.style.display = '';
@@ -887,13 +1075,66 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         loupeCanvas.height = pxSize;
       }
 
+      furnitureRoot.updateMatrixWorld(true);
       primary.getWorldPosition(liveAnchor);
-      viewDir.copy(camera.position).sub(controls.target).normalize();
-      viewDir.y = Math.max(0.16, viewDir.y);
+      viewDir.copy(camera.position).sub(controls.target);
+      if (viewDir.lengthSq() < 1e-6) viewDir.set(0.6, 0.6, 0.8);
       viewDir.normalize();
-      loupeCamera.position.copy(liveAnchor).addScaledVector(viewDir, 0.27);
-      loupeCamera.position.y = Math.max(0.08, loupeCamera.position.y);
+
+      loupeVisibleMeshes.length = 0;
+      for (let i = 0; i < interactiveMeshes.length; i++) {
+        const m = interactiveMeshes[i];
+        if (ownerGroups.get(m)?.visible) loupeVisibleMeshes.push(m);
+      }
+
+      const primarySpec = partMap[activeTask.primaryPartId];
+      const approachArr = stage?.partOverrides?.[activeTask.primaryPartId]?.approachOffset
+        ?? primarySpec?.approachOffset
+        ?? zero;
+      const isNewTask = loupeTaskId !== activeTask.id;
+
+      // 1. Prefer main camera direction if unobstructed (and above floor)
+      loupeCandPos.copy(liveAnchor).addScaledVector(viewDir, 0.27);
+      if (isLoupeRayClear(loupeCandPos, activeTask.primaryPartId)) {
+        loupeGoalDir.copy(viewDir);
+        loupeGoalDist = 0.27;
+      } else {
+        // 2. Keep previous clear direction on same task to prevent jitter, unless it also became occluded
+        let keepPrev = false;
+        if (!isNewTask) {
+          loupeCandPos.copy(liveAnchor).addScaledVector(loupeGoalDir, loupeGoalDist);
+          keepPrev = isLoupeRayClear(loupeCandPos, activeTask.primaryPartId);
+        }
+        if (!keepPrev) {
+          const foundDist = findClearLoupePose(viewDir, activeTask.primaryPartId, approachArr, loupeGoalDir);
+          if (foundDist !== null) {
+            loupeGoalDist = foundDist;
+          } else {
+            loupeGoalDir.copy(viewDir);
+            loupeGoalDist = 0.27;
+          }
+        }
+      }
+
+      if (isNewTask) {
+        loupeTaskId = activeTask.id;
+        loupeCurrentDir.copy(loupeGoalDir);
+        loupeCurrentDist = loupeGoalDist;
+      } else {
+        const blend = 1 - Math.exp(-Math.max(1, elapsed) / 85);
+        loupeCurrentDir.lerp(loupeGoalDir, blend).normalize();
+        loupeCurrentDist = THREE.MathUtils.lerp(loupeCurrentDist, loupeGoalDist, blend);
+      }
+
+      loupeCamera.position.copy(liveAnchor).addScaledVector(loupeCurrentDir, loupeCurrentDist);
+      loupeCamera.position.y = Math.max(0.02, loupeCamera.position.y);
       loupeCamera.lookAt(liveAnchor);
+
+      // Last-resort guard: if transient lerp or tight cavity still hits a non-task blocker, hide only that blocker in the loupe pass
+      collectLoupeBlockingGroups(loupeCamera.position, activeTask.primaryPartId, activeTask.partIds, loupeBlockingGroups);
+      for (let i = 0; i < loupeBlockingGroups.length; i++) {
+        loupeBlockingGroups[i].visible = false;
+      }
 
       const updateShadows = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;
@@ -905,6 +1146,10 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         renderer.render(scene, loupeCamera);
         loupeContext.drawImage(renderer.domElement, 0, renderer.domElement.height - pxSize, pxSize, pxSize, 0, 0, pxSize, pxSize);
       } finally {
+        for (let i = 0; i < loupeBlockingGroups.length; i++) {
+          loupeBlockingGroups[i].visible = true;
+        }
+        loupeBlockingGroups.length = 0;
         renderer.shadowMap.autoUpdate = updateShadows;
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, canvasWidth, canvasHeight);
@@ -915,9 +1160,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
     }
 
     function focusUnpackCamera() {
-      const { workArea } = getUnpackLayout();
+      const { workArea, hasAutoTiles } = getUnpackLayout();
       const authored = currentModel.prepGuide;
-      if (authored) {
+      if (authored && !hasAutoTiles) {
         focusCamera(authored.unpackCameraPos, authored.unpackCameraTarget);
         return;
       }
@@ -987,6 +1232,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       );
       const elapsed = lastFrameTime === undefined ? 0 : Math.min(50, Math.max(0, now - lastFrameTime));
       lastFrameTime = now;
+      if (showcaseStartTime === undefined) showcaseStartTime = now;
+      const showcaseElapsed = Math.max(0, now - showcaseStartTime);
 
       const isFlatStage = mode === 'unpack' || Boolean(stage?.stagePose || stage?.partOverrides);
       if (modeChanged || p.visualStyle !== lastStyle || isFlatStage !== lastFlatStage) {
@@ -1019,8 +1266,33 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         moveBuildCamera(buildCommand.kind);
         lastCameraCommand = buildCommand.token;
       }
+      const prevModeBeforeUpdate = lastMode;
       lastBuildStageIndex = mode === 'build' ? stageIndex : undefined;
       lastMode = mode;
+
+      if (modeChanged && !firstFrame) {
+        if (
+          (prevModeBeforeUpdate === 'inspect' && mode === 'unpack') ||
+          (prevModeBeforeUpdate === 'unpack' && mode === 'inspect')
+        ) {
+          partTransition.active = true;
+          partTransition.dir = mode === 'unpack' ? 'to-unpack' : 'to-inspect';
+          partTransition.elapsed = 0;
+          partTransition.duration = mode === 'unpack' ? 1250 : 1100;
+          partTransition.starts.clear();
+          partsMap.forEach((obj, id) => {
+            partTransition.starts.set(id, {
+              pos: obj.group.position.clone(),
+              quat: obj.group.quaternion.clone(),
+            });
+          });
+        } else {
+          partTransition.active = false;
+        }
+      }
+      if (partTransition.active) {
+        partTransition.elapsed = Math.min(partTransition.duration, partTransition.elapsed + elapsed);
+      }
       lastGuideIndex = guideIndex;
       lastDirection = p.guideDirection;
       lastTaskIndex = taskIndex;
@@ -1045,28 +1317,51 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
       if (mode === 'inspect') {
         const ex = p.explode ?? 0;
+        const immediate = Boolean(p.explodeImmediate);
         if (Math.abs(ex - lastExplodeProp) > 1e-4) {
+          const jumpDist = Math.abs(ex - explodeVal);
           lastExplodeProp = ex;
           explodeFrameActive = true;
+          if (!firstFrame && !immediate && jumpDist > 0.02) {
+            explodeTweenActive = true;
+            explodeTweenFrom = explodeVal;
+            explodeTweenTo = ex;
+            explodeTweenElapsed = 0;
+            explodeTweenDuration = ex > explodeVal ? 1200 : 1050;
+            explodeVel = 0;
+          } else {
+            explodeTweenActive = false;
+          }
         }
         if (userMovedCamera && explodeVal < 0.01 && ex <= 0.001 && !p.autoBreathExplode) {
           preExplodeDist = camera.position.distanceTo(controls.target);
           preExplodeTarget.copy(controls.target);
         }
+        const breathElapsed = Math.max(0, showcaseElapsed - 950);
         const explodeTarget = ex > 0
           ? ex
           : p.autoBreathExplode && !st.userInteractedShowcase
-            ? (1 - Math.cos(now * 0.00075)) * 0.11
+            ? (1 - Math.cos(breathElapsed * 0.00075)) * 0.11
             : 0;
-        if (firstFrame) {
+        if (firstFrame || immediate) {
           explodeVal = explodeTarget;
           explodeVel = 0;
+          explodeTweenActive = false;
+        } else if (explodeTweenActive) {
+          explodeTweenElapsed += elapsed;
+          const rawP = Math.min(1, explodeTweenElapsed / explodeTweenDuration);
+          const easedP = easeOutExpoSoft(rawP);
+          explodeVal = Math.max(0, explodeTweenFrom + (explodeTweenTo - explodeTweenFrom) * easedP);
+          if (rawP >= 1) {
+            explodeVal = explodeTweenTo;
+            explodeTweenActive = false;
+          }
         } else {
           const dtSec = Math.min(0.033, elapsed / 1000);
           if (dtSec > 0) {
             const expanding = explodeTarget > explodeVal;
-            const stiffness = expanding ? 135 : 185;
-            const damping = expanding ? 15.5 : 22.5;
+            const stiffness = expanding ? 62 : 76;
+            const damping = expanding ? 14.5 : 17.5;
             const acc = (explodeTarget - explodeVal) * stiffness - explodeVel * damping;
             explodeVel += acc * dtSec;
             explodeVal += explodeVel * dtSec;
@@ -1083,11 +1378,13 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       } else {
         explodeVal = 0;
         explodeVel = 0;
+        explodeTweenActive = false;
       }
 
       if (st.camLerpActive) {
-        camera.position.lerp(st.camGoalPos, 0.085);
-        controls.target.lerp(st.camGoalTarget, 0.085);
+        const camAlpha = firstFrame ? 1 : 1 - Math.exp(-elapsed / 180);
+        camera.position.lerp(st.camGoalPos, camAlpha);
+        controls.target.lerp(st.camGoalTarget, camAlpha);
         if (
           camera.position.distanceTo(st.camGoalPos) < 0.004 &&
           controls.target.distanceTo(st.camGoalTarget) < 0.004
@@ -1145,7 +1442,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         targetGoal.copy(baseTargetVec).lerp(explodedCenter, t);
         const distGoal = THREE.MathUtils.lerp(baseDist, Math.max(baseDist, neededExplodedDist), t);
 
-        const lerpAlpha = firstFrame ? 1 : 0.14;
+        const lerpAlpha = firstFrame || p.explodeImmediate ? 1 : 1 - Math.exp(-elapsed / 145);
         const distDiff = Math.abs(distGoal - currentDist);
         const targetDiff = controls.target.distanceTo(targetGoal);
         if (distDiff > 0.0008 || targetDiff > 0.0008) {
@@ -1165,10 +1462,17 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         }
       }
 
-      // Gentle ambient turntable spin in Home showcase until user touches it
+      // Gentle ambient turntable spin in Home showcase or Build celebration until user touches it
+      const isBuildCompleteSpin = !showcaseMode && mode === 'build' && taskIndex === null;
       if (showcaseMode && !st.userInteractedShowcase) {
-        furnitureRoot.rotation.y = Math.sin(now * 0.00042) * 0.44;
+        furnitureRoot.rotation.y = Math.sin(showcaseElapsed * 0.00042) * 0.44;
         studioMarks.rotation.y = furnitureRoot.rotation.y;
+      } else if (isBuildCompleteSpin && !userMovedCamera) {
+        furnitureRoot.rotation.y += (elapsed / 1000) * 0.36;
+        studioMarks.rotation.y = furnitureRoot.rotation.y;
+      } else if (!showcaseMode && !isBuildCompleteSpin && Math.abs(furnitureRoot.rotation.y) > 0.0005) {
+        furnitureRoot.rotation.y = 0;
+        studioMarks.rotation.y = 0;
       }
 
       controls.update();
@@ -1180,8 +1484,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       let sz = 1;
       let rz = 0;
 
-      if (spawnDropStart > 0) {
-        const dt = (now - spawnDropStart) / 1000;
+      if (showcaseMode) {
+        const dt = showcaseElapsed / 1000;
         if (dt < 0.95) {
           if (dt < 0.22) {
             const u = dt / 0.22;
@@ -1249,6 +1553,8 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         const dotScale = Math.min(1, Math.max(0, (effectiveExplode - 0.04) / 0.2));
         let pinIdx = 0;
 
+        const partCount = Math.max(1, currentModel.parts.length);
+        const isExplodeExpanding = explodeTweenTo > explodeTweenFrom;
         currentModel.parts.forEach((spec, idx) => {
           const obj = partsMap.get(spec.id);
           if (!obj) return;
@@ -1260,9 +1566,23 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
           const isActive = isSelected || isHovered || isHighlighted;
           const popBoost = isSelected ? 0.18 : 0;
           const hardwareBoost = spec.category === 'hardware' ? 1.35 : 1;
-          const effEx = effectiveExplode * explodeGain * hardwareBoost + popBoost;
-          const hoverFloatY = effectiveExplode > 0.08
-            ? Math.sin(now * 0.0021 + idx * 1.17) * 0.0065 * Math.min(1, effectiveExplode)
+
+          let partExplode = effectiveExplode;
+          if (explodeTweenActive) {
+            const normIdx = partCount > 1 ? idx / (partCount - 1) : 0;
+            const maxStagger = isExplodeExpanding ? 100 : 90;
+            const delay = isExplodeExpanding
+              ? normIdx * maxStagger
+              : (1 - normIdx) * maxStagger;
+            const span = Math.max(320, explodeTweenDuration - maxStagger);
+            const localRaw = Math.max(0, Math.min(1, (explodeTweenElapsed - delay) / span));
+            const localEased = easeOutExpoSoft(localRaw);
+            partExplode = Math.max(0, explodeTweenFrom + (explodeTweenTo - explodeTweenFrom) * localEased);
+          }
+
+          const effEx = partExplode * explodeGain * hardwareBoost + popBoost;
+          const hoverFloatY = partExplode > 0.08 && !p.explodeImmediate
+            ? Math.sin(now * 0.0021 + idx * 1.17) * 0.0065 * Math.min(1, partExplode)
             : 0;
 
           const tx = spec.assembledPos[0] + spec.explodeOffset[0] * effEx;
@@ -1272,13 +1592,35 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
             explodeLiftY +
             hoverFloatY +
             (isSelected && Math.hypot(...spec.explodeOffset) < 0.05 ? 0.03 : 0);
-          if (effectiveExplode > 0.01) {
+          if (partExplode > 0.01) {
             ty = Math.max(Math.min(spec.assembledPos[1], 0.012), ty);
           }
           const tz = spec.assembledPos[2] + spec.explodeOffset[2] * effEx;
-          obj.group.position.lerp(position.set(tx, ty, tz), firstFrame ? 1 : 0.28);
+          position.set(tx, ty, tz);
           targetQuaternion.setFromEuler(stageEuler.set(...spec.assembledRot));
-          obj.group.quaternion.slerp(targetQuaternion, firstFrame ? 1 : 0.21);
+
+          const startSnap = partTransition.active && partTransition.dir === 'to-inspect'
+            ? partTransition.starts.get(spec.id)
+            : undefined;
+          if (startSnap) {
+            const normIdx = partCount > 1 ? 1 - idx / (partCount - 1) : 0;
+            const maxStagger = 110;
+            const delay = normIdx * maxStagger;
+            const span = Math.max(320, partTransition.duration - maxStagger);
+            const localT = Math.max(0, Math.min(1, (partTransition.elapsed - delay) / span));
+            const eased = easeOutExpoSoft(localT);
+            obj.group.position.lerpVectors(startSnap.pos, position, eased);
+            obj.group.position.y += Math.sin(Math.PI * eased) * 0.085;
+            obj.group.quaternion.slerpQuaternions(startSnap.quat, targetQuaternion, eased);
+          } else if (explodeTweenActive || p.explodeImmediate) {
+            obj.group.position.copy(position);
+            obj.group.quaternion.slerp(targetQuaternion, p.explodeImmediate ? 1 : 1 - Math.exp(-elapsed / 95));
+          } else {
+            const posAlpha = firstFrame ? 1 : 1 - Math.exp(-elapsed / 85);
+            const rotAlpha = firstFrame ? 1 : 1 - Math.exp(-elapsed / 100);
+            obj.group.position.lerp(position, posAlpha);
+            obj.group.quaternion.slerp(targetQuaternion, rotAlpha);
+          }
 
           stylePartObject(obj, {
             visualStyle: p.visualStyle,
@@ -1327,13 +1669,33 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         }
       } else if (mode === 'unpack') {
         const { poses } = getUnpackLayout();
+        const totalParts = Math.max(1, partsMap.size);
+        let idx = 0;
         for (const [id, obj] of partsMap) {
+          const partIdx = idx++;
           const pose = poses.get(id);
           obj.group.visible = Boolean(pose);
           if (!pose) continue;
-          obj.group.position.lerp(position.set(...pose.pos), firstFrame ? 1 : 0.20);
+          position.set(...pose.pos);
           targetQuaternion.setFromEuler(stageEuler.set(...pose.rot));
-          obj.group.quaternion.slerp(targetQuaternion, firstFrame ? 1 : 0.21);
+          const startSnap = partTransition.active && partTransition.dir === 'to-unpack'
+            ? partTransition.starts.get(id)
+            : undefined;
+          if (startSnap) {
+            const normIdx = totalParts > 1 ? partIdx / (totalParts - 1) : 0;
+            const maxStagger = 120;
+            const delay = normIdx * maxStagger;
+            const span = Math.max(360, partTransition.duration - maxStagger);
+            const localT = Math.max(0, Math.min(1, (partTransition.elapsed - delay) / span));
+            const eased = easeOutExpoSoft(localT);
+            obj.group.position.lerpVectors(startSnap.pos, position, eased);
+            obj.group.position.y += Math.sin(Math.PI * eased) * 0.095;
+            obj.group.quaternion.slerpQuaternions(startSnap.quat, targetQuaternion, eased);
+          } else {
+            const alpha = firstFrame ? 1 : 1 - Math.exp(-elapsed / 115);
+            obj.group.position.lerp(position, alpha);
+            obj.group.quaternion.slerp(targetQuaternion, alpha);
+          }
           stylePartObject(obj, {
             visualStyle: p.visualStyle,
             xray,
@@ -1476,7 +1838,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
               const spin = prog * Math.PI * 5;
               aimPart(obj.group, rot, spec.screwAxis ?? 'y', spin);
 
-              if (spec.id === activeTask.primaryPartId) {
+              if (spec.id === activeTask.primaryPartId && spec.category === 'hardware' && stage?.usesAllenKey !== false) {
                 allenKey.visible = true;
                 allenKey.position.copy(obj.group.position);
                 allenKey.rotation.set(...rot);
@@ -1589,7 +1951,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
 
             stylePartObject(obj, {
               visualStyle: p.visualStyle,
-              xray: false,
+              xray,
               selected: false,
               hovered: st.hoveredPartId === spec.id,
               highlighted: highlightedIds.has(spec.id),
@@ -1602,6 +1964,9 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         });
       }
 
+      // Render the exact endpoint of every staggered part before returning to idle interpolation.
+      if (partTransition.active && partTransition.elapsed >= partTransition.duration) partTransition.active = false;
+
       const impactAge = st.malletHitStart > 0 ? now - st.malletHitStart : Infinity;
       const shake = mode === 'build' && impactAge >= 0 && impactAge < 140
         ? 0.0035 * (1 - impactAge / 140) ** 2 * Math.sin(impactAge * 0.11)
@@ -1611,8 +1976,24 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
         camera.position.y += shake * 0.42;
         camera.updateMatrixWorld();
       }
+      // Keep the soft camera-offset fill light ~34° right and slightly above the viewer
+      // so dark models keep readable face contrast even when orbited into back-light.
+      viewDir.subVectors(camera.position, controls.target);
+      if (viewDir.lengthSq() > 1e-6) {
+        viewDir.normalize();
+        frameRight.crossVectors(worldUp, viewDir);
+        if (frameRight.lengthSq() > 1e-6) frameRight.normalize();
+        else frameRight.set(1, 0, 0);
+        frameUp.crossVectors(viewDir, frameRight).normalize();
+        camFillLight.position
+          .copy(viewDir)
+          .multiplyScalar(2.4)
+          .addScaledVector(frameRight, 1.55)
+          .addScaledVector(frameUp, 0.95);
+      }
+
       const loupePrimary = p.enableLiveBuildLoupe && macro && activeTask ? partsMap.get(activeTask.primaryPartId)?.group : undefined;
-      const liveLoupe = renderLiveLoupe(loupePrimary, p.visualStyle === 'line-manual');
+      const liveLoupe = renderLiveLoupe(loupePrimary, activeTask, stage, p.visualStyle === 'line-manual', elapsed);
       renderer.render(scene, camera);
 
       const onOverlay = p.overlayCallbackRef?.current;
@@ -1675,10 +2056,7 @@ export const FurnitureViewport: React.FC<FurnitureViewportProps> = (props) => {
       materials.add(activeLineMat);
       materials.add(buildGuideLineMat);
       materials.forEach((material) => material.dispose());
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
+      scene.remove(hemiLight, keyLight, fillLight, camFillLight);
     };
   }, [props.model.meta.id, props.variant]);
 

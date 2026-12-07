@@ -19,7 +19,7 @@ import { soundEngine } from './utils/sound';
 
 const VIEW_STORAGE_KEY = 'makea_view_mode_v1';
 const SOUND_STORAGE_KEY = 'makea_sound_enabled_v1';
-const LANDING_MODEL_IDS = ['billy', 'bekvam', 'fjallbo', 'raskog'];
+const LANDING_MODEL_IDS = ['poang', 'raskog', 'fjallbo', 'fredde', 'stockholm-sofa'];
 const COMPLETED_STORAGE_KEY = 'makea_completed_v1';
 const LEGACY_COMPLETED_STORAGE_KEY = 'flatpack_completed_v1';
 
@@ -192,6 +192,8 @@ export function App() {
         soundOn={soundOn}
         onToggleSound={toggleSound}
         isCompleted={completedIds.includes(activeWorkbenchModel.meta.id)}
+        completedCount={completedIds.length}
+        totalCatalogCount={IKEA_CATALOG.length}
         onCompleteBuild={() => markCompleted(activeWorkbenchModel.meta.id)}
         onSelectModel={(id) => enterWorkbench(id, route.mode)}
         onBackHome={enterCatalog}
@@ -210,7 +212,7 @@ export function App() {
         completedCount={completedIds.length}
         totalCount={IKEA_CATALOG.length}
         onEnterCatalog={enterCatalog}
-        onTryBilly={() => enterWorkbench('billy', 'build')}
+        onTryDefault={() => enterWorkbench(DEFAULT_FURNITURE_ID, 'build')}
         onEnterModel={enterWorkbench}
       />
     );

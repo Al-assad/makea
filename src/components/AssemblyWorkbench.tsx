@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +11,8 @@ import {
   Play,
   ChevronRight,
   Disc,
+  Eye,
+  EyeOff,
   Hammer,
   Hand,
   LayoutGrid,
@@ -30,6 +32,8 @@ import { FurnitureViewport } from './FurnitureViewport';
 import { ManualLoupe } from './ManualLoupe';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ViewModeToggle, viewModeToViewportProps } from './ViewModeToggle';
+import { BrandMark } from './BrandMark';
+import { AuthorLinkButtons } from './AuthorLinks';
 import { useLocale } from '../i18n';
 import type { UIKey } from '../i18n/ui';
 import { PartIcon, getIconForFurniture, getIconForPartId } from './PartIcons';
@@ -232,7 +236,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   onSelectModel,
   onBackHome,
 }) => {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const partMap = useMemo<Record<string, PartSpec>>(
     () => Object.fromEntries(model.parts.map((p) => [p.id, p])),
     [model],
@@ -253,6 +257,75 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [mobileLiveLoupeOpen, setMobileLiveLoupeOpen] = useState(true);
   const mobileSheetBodyId = useId();
+  const modeNavRef = useRef<HTMLElement>(null);
+  const modeThumbRef = useRef<HTMLSpanElement>(null);
+  const modeButtonRefs = useRef<Partial<Record<AppMode, HTMLButtonElement | null>>>({});
+  const modeRef = useRef<AppMode>(mode);
+  modeRef.current = mode;
+  const prevModeRef = useRef<AppMode | null>(null);
+  const lastThumbRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  const syncModeThumb = useCallback((animate: boolean) => {
+    const nav = modeNavRef.current;
+    const thumb = modeThumbRef.current;
+    const btn = modeButtonRefs.current[modeRef.current];
+    if (!nav || !thumb || !btn) return;
+    const x = btn.offsetLeft;
+    const y = btn.offsetTop;
+    const w = btn.offsetWidth;
+    const h = btn.offsetHeight;
+    lastThumbRectRef.current = { x, y, w, h };
+
+    if (!animate) thumb.style.transition = 'none';
+    thumb.style.width = `${w}px`;
+    thumb.style.height = `${h}px`;
+    thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    if (!animate) {
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+    }
+    nav.dataset.thumbReady = 'true';
+  }, []);
+
+  useLayoutEffect(() => {
+    const modeChanged = prevModeRef.current !== null && prevModeRef.current !== mode;
+    prevModeRef.current = mode;
+    syncModeThumb(modeChanged);
+  }, [mode, locale, syncModeThumb]);
+
+  useEffect(() => {
+    const nav = modeNavRef.current;
+    if (!nav) return;
+    const snapIfLayoutChanged = () => {
+      const btn = modeButtonRefs.current[modeRef.current];
+      if (!btn) return;
+      const prev = lastThumbRectRef.current;
+      if (
+        prev &&
+        prev.x === btn.offsetLeft &&
+        prev.y === btn.offsetTop &&
+        prev.w === btn.offsetWidth &&
+        prev.h === btn.offsetHeight
+      ) {
+        return;
+      }
+      syncModeThumb(false);
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(snapIfLayoutChanged) : null;
+    observer?.observe(nav);
+    Object.values(modeButtonRefs.current).forEach((btn) => {
+      if (btn) observer?.observe(btn);
+    });
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) snapIfLayoutChanged();
+    });
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [syncModeThumb]);
+
   const dockRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -320,6 +393,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
 
   // Inspect state
   const [explode, setExplode] = useState(0);
+  const [explodeImmediate, setExplodeImmediate] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
 
@@ -402,6 +476,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
   // Locale changes replace model text while keeping the same furniture and progress.
   useEffect(() => {
     resetInteractionMotion();
+    setExplodeImmediate(false);
     setExplode(0);
     setInspectFlat(false);
     setInspectPanelTab('overview');
@@ -1196,6 +1271,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           value={inspectFlat ? 0 : explode}
           onChange={(v) => {
             if (inspectFlat) setInspectFlat(false);
+            setExplodeImmediate(true);
             setExplode(v);
           }}
         />
@@ -1204,6 +1280,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           className={`paper-button${!inspectFlat && explode > 0.05 ? ' primary' : ''}`}
           onClick={() => {
             soundEngine.playUiPress();
+            setExplodeImmediate(false);
             if (inspectFlat) {
               setInspectFlat(false);
               setExplode(1);
@@ -1221,6 +1298,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           aria-pressed={inspectFlat}
           onClick={() => {
             soundEngine.playUiPress();
+            setExplodeImmediate(false);
             const nextFlat = !inspectFlat;
             setInspectFlat(nextFlat);
             if (nextFlat) setExplode(0);
@@ -1308,54 +1386,35 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
         </div>
       </div>
     ) : (
-      <div className="stage-center-dock guide-theater-bar" role="region" aria-label={t('mode.guide')}>
-        <nav className="guide-step-dots" aria-label={t('jumpStep')}>
-          {model.steps.map((step, i) => (
-            <button
-              key={step.index}
-              type="button"
-              aria-current={i === guideStepIndex ? 'step' : undefined}
-              aria-label={t('step', { step: i + 1 })}
-              title={t('step', { step: i + 1 })}
-              onClick={() => handleGuideStepChange(i)}
-            />
-          ))}
-        </nav>
-        <div className="guide-theater-controls">
+      <div
+        className="stage-center-dock guide-theater-bar"
+        role="region"
+        aria-label={t('mode.guide')}
+        style={{
+          '--guide-steps': model.steps.length,
+          '--guide-digits': String(model.steps.length).length,
+        } as React.CSSProperties}
+      >
+        <div className="guide-dock-group guide-dock-playback">
           <button
             type="button"
-            className="paper-button icon guide-start-btn"
-            disabled={guideStepIndex === 0}
-            aria-label={t('guideStartOver')}
-            title={t('guideStartOver')}
-            onClick={() => handleGuideStepChange(0)}
-          >
-            <SkipBack size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="paper-button icon"
-            disabled={guideStepIndex === 0}
-            aria-label={t('previous')}
-            title={t('previous')}
-            onClick={() => handleGuideStepChange(guideStepIndex - 1)}
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="paper-button guide-auto-btn"
+            className="paper-button guide-ghost-btn guide-auto-btn"
             aria-label={guideAutoLabel}
             title={guideAutoLabel}
+            aria-pressed={guideAutoPlay}
             aria-keyshortcuts="Space"
             onClick={toggleGuideAutoPlay}
           >
             {guideAutoPlay ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-            <span>{t(guideAutoPlay ? 'pause' : 'guideAutoShort')}</span>
+            {/* Both labels share one grid cell so Auto ↔ Pause never changes the dock width. */}
+            <span className="guide-swap-label" aria-hidden="true">
+              <span data-active={!guideAutoPlay || undefined}>{t('guideAutoShort')}</span>
+              <span data-active={guideAutoPlay || undefined}>{t('pause')}</span>
+            </span>
           </button>
           <button
             type="button"
-            className="paper-button guide-replay-btn"
+            className="paper-button icon guide-ghost-btn"
             aria-label={t('replay')}
             title={t('replay')}
             onClick={() => {
@@ -1364,12 +1423,45 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
               soundEngine.playUiPress();
             }}
           >
-            <RotateCw size={13} aria-hidden="true" />
-            <span>{t('guideReplayShort')}</span>
+            <RotateCw size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <span className="guide-dock-divider" aria-hidden="true" />
+        <div className="guide-dock-group guide-dock-progress">
+          <nav className="guide-step-dots" aria-label={t('jumpStep')}>
+            {model.steps.map((step, i) => (
+              <button
+                key={step.index}
+                type="button"
+                aria-current={i === guideStepIndex ? 'step' : undefined}
+                data-done={i < guideStepIndex || undefined}
+                aria-label={t('step', { step: i + 1 })}
+                title={t('step', { step: i + 1 })}
+                onClick={() => handleGuideStepChange(i)}
+              />
+            ))}
+          </nav>
+          <span className="guide-step-count" aria-hidden="true">
+            <strong>{guideStepIndex + 1}</strong>
+            <span className="guide-step-count-sep">/</span>
+            {model.steps.length}
+          </span>
+        </div>
+        <span className="guide-dock-divider" aria-hidden="true" />
+        <div className="guide-dock-group guide-dock-nav">
+          <button
+            type="button"
+            className="paper-button icon guide-ghost-btn"
+            disabled={guideStepIndex === 0}
+            aria-label={t('previous')}
+            title={t('previous')}
+            onClick={() => handleGuideStepChange(guideStepIndex - 1)}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className="paper-button guide-next-btn"
+            className={`paper-button guide-next-btn${isLastGuideStep ? ' is-last' : ' primary'}`}
             disabled={isLastGuideStep}
             onClick={() => handleGuideStepChange(guideStepIndex + 1)}
           >
@@ -1424,11 +1516,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           <div className="paper-switcher">
             <button className="paper-model" aria-expanded={switcherOpen} onClick={() => setSwitcherOpen(!switcherOpen)}
               onKeyDown={(event) => { if (event.key === 'Escape') setSwitcherOpen(false); }}>
-              <span className="paper-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
-                  <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zm0 9 8-4.5M12 12 4 7.5m8 4.5v9" />
-                </svg>
-              </span>
+              <BrandMark className="paper-mark" />
               <span><strong>{model.meta.series}</strong><small>{model.meta.cnName} · {model.meta.dimensions}</small></span>
               <ChevronRight size={14} />
             </button>
@@ -1444,15 +1532,26 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
           </div>
         </div>
 
-        <nav className="paper-modes" aria-label={t('modes')}>
-          {modeTabs.map((tab) => <button key={tab.id} aria-current={mode === tab.id ? 'step' : undefined}
-            onClick={() => switchMode(tab.id)}>{tab.label}</button>)}
+        <nav className="paper-modes" ref={modeNavRef} aria-label={t('modes')}>
+          <span className="paper-modes-thumb" ref={modeThumbRef} aria-hidden="true" />
+          {modeTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              ref={(el) => { modeButtonRefs.current[tab.id] = el; }}
+              aria-current={mode === tab.id ? 'step' : undefined}
+              onClick={() => switchMode(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </nav>
 
         <div className="paper-toolbar" role="toolbar" aria-label={t('toolbar')}>
           <ViewModeToggle value={viewMode} onChange={onChangeViewMode} />
           <LanguageSwitcher />
           <button className="paper-button icon" title={t('sound') + ' (M)'} aria-label={t('sound')} aria-keyshortcuts="M" aria-pressed={soundOn} onClick={onToggleSound}>{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
+          <AuthorLinkButtons />
         </div>
       </header>
 
@@ -1462,7 +1561,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             if (event.target instanceof HTMLCanvasElement && event.buttons && (event.movementX || event.movementY)) setCameraDragged(true);
           }}>
             <FurnitureViewport model={model} variant="workbench" {...viewportProps} {...paperModeProps}
-              explode={inspectFlat ? 0 : explode} selectedPartId={selectedPartId} onSelectPart={selectPart}
+              explode={inspectFlat ? 0 : explode} explodeImmediate={explodeImmediate} selectedPartId={selectedPartId} onSelectPart={selectPart}
               onHoverPart={setHoveredPartId} guideStepIndex={guideStepIndex} guideDirection={guideDirection}
               guideReplayToken={guideReplayToken} builtPartIds={builtPartIds} activeBuildTaskIndex={activeBuildTaskIndex}
               buildRotationOffset={buildRotationOffset} buildShowHints={buildShowHints} buildTightenProgress={interactionProgress}
@@ -1575,8 +1674,16 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
             <div className="paper-stage-bottom">
               <div className="paper-micro-controls">
                 {mode === 'build' && !isBuildComplete && (
-                  <button type="button" className="paper-button" aria-pressed={buildShowHints} aria-keyshortcuts="H"
-                    onClick={toggleBuildHints}>{buildShowHints ? t('hideGhost') : t('showGhost')}</button>
+                  <button
+                    type="button"
+                    className={`paper-button build-ghost-toggle${!buildShowHints ? ' is-hidden-ghost' : ''}${pressedKeys.has('KeyH') ? ' key-pressed' : ''}`}
+                    aria-keyshortcuts="H"
+                    onClick={toggleBuildHints}
+                  >
+                    {buildShowHints ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                    <span>{buildShowHints ? t('hideGhost') : t('showGhost')}</span>
+                    <span className="kbd">H</span>
+                  </button>
                 )}
               </div>
               <div className="paper-stage-trailing">
@@ -1805,7 +1912,7 @@ export const AssemblyWorkbench: React.FC<AssemblyWorkbenchProps> = ({
                 </button>
               )}
               {mode === 'guide' && (
-                <button type="button" className="paper-button primary grow" onClick={() => switchMode('build')}>
+                <button type="button" className={`paper-button grow${isLastGuideStep ? ' primary' : ''}`} onClick={() => switchMode('build')}>
                   <span>{t('startBuild')}</span><ArrowRight size={16} />
                 </button>
               )}

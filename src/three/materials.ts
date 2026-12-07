@@ -458,10 +458,163 @@ export function createAllenKeyObject(): THREE.Group {
   return group;
 }
 
+export const STUDIO_ENV_INTENSITY = 0.34;
+
+export interface StudioEnvironmentHandle {
+  texture: THREE.Texture;
+  dispose: () => void;
+}
+
+/**
+ * Lightweight procedural warm Scandinavian softbox environment.
+ * Supplies gentle matte fill and grazing sheen so dark/metallic surfaces never reflect pitch-black void.
+ */
+export function createStudioEnvironment(renderer: THREE.WebGLRenderer): StudioEnvironmentHandle {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
+
+  const addPanel = (
+    colorHex: number,
+    intensity: number,
+    size: [number, number],
+    pos: [number, number, number],
+    lookAt: [number, number, number] = [0, 0, 0],
+  ) => {
+    const geo = new THREE.PlaneGeometry(size[0], size[1]);
+    const color = new THREE.Color(colorHex).multiplyScalar(intensity);
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...pos);
+    mesh.lookAt(...lookAt);
+    envScene.add(mesh);
+    disposables.push(geo, mat);
+  };
+
+  // Warm paper-toned studio shell so every direction has soft ambient bounce.
+  const shellGeo = new THREE.BoxGeometry(12, 9, 12);
+  const shellMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0xeae4d8).multiplyScalar(0.84),
+    side: THREE.BackSide,
+  });
+  envScene.add(new THREE.Mesh(shellGeo, shellMat));
+  disposables.push(shellGeo, shellMat);
+
+  // Broad overhead skylight & tabletop bounce.
+  addPanel(0xfffaf0, 1.5, [7.5, 7.5], [0, 4.1, 0]);
+  addPanel(0xe5dbc8, 0.92, [9.5, 9.5], [0, -3.9, 0]);
+  // Key, fill, and gentle front-left wrap softboxes matching our studio light rig.
+  addPanel(0xfff7ea, 1.85, [4.8, 3.8], [3.4, 2.3, 3.2]);
+  addPanel(0xeef4fb, 1.25, [5.2, 3.8], [-3.6, 1.6, -2.5]);
+  addPanel(0xf7f2e8, 1.08, [4.2, 3.2], [-3.5, 1.2, 2.4]);
+
+  const renderTarget = pmrem.fromScene(envScene, 0.045);
+  for (const item of disposables) item.dispose();
+  pmrem.dispose();
+
+  return {
+    texture: renderTarget.texture,
+    dispose: () => renderTarget.dispose(),
+  };
+}
+
 const baseSurfaceStates = new WeakMap<THREE.Mesh, {
   opacity: number; transparent: boolean; depthWrite: boolean; roughness: number; metalness: number;
   polygonOffset: boolean; polygonOffsetFactor: number; polygonOffsetUnits: number;
 }>();
+
+const baseEdgeStates = new WeakMap<THREE.LineSegments, {
+  color: number; opacity: number;
+}>();
+
+const rgbScratch = { r: 0, g: 0, b: 0 };
+const calibratedMaterials = new WeakSet<THREE.MeshStandardMaterial>();
+const darkSheenUniforms = new WeakMap<THREE.MeshStandardMaterial, { value: number; base: number }>();
+
+function srgbLuma(color: THREE.Color): number {
+  color.getRGB(rgbScratch, THREE.SRGBColorSpace);
+  return 0.2126 * rgbScratch.r + 0.7152 * rgbScratch.g + 0.0722 * rgbScratch.b;
+}
+
+function attachDarkBevelSheen(mat: THREE.MeshStandardMaterial, calibratedLuma: number) {
+  if (calibratedLuma >= 0.33 || darkSheenUniforms.has(mat)) return;
+  const base = THREE.MathUtils.clamp((0.33 - calibratedLuma) / 0.11, 0, 1);
+  const uniform = { value: base, base };
+  darkSheenUniforms.set(mat, uniform);
+  const prevCompile = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'makea-dark-bevel-v1';
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.call(mat, shader, renderer);
+    shader.uniforms.uDarkSheen = uniform;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uDarkSheen;')
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uDarkSheen > 0.001) {
+          float makeaNdv = clamp(abs(dot(normalize(geometryNormal), normalize(geometryViewDir))), 0.0, 1.0);
+          float makeaRim = pow(1.0 - makeaNdv, 2.6);
+          float makeaBevel = smoothstep(0.14, 0.55, length(fwidth(geometryNormal)));
+          outgoingLight += vec3(0.95, 0.92, 0.87) * (makeaBevel * 0.085 + makeaRim * 0.075) * uDarkSheen;
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+/**
+ * Calibrate very dark surfaces into MAKEA's warm matte charcoal range so black
+ * furniture keeps crisp form and powder-coated texture instead of crushing to void.
+ */
+function calibrateDarkSurface(mat: THREE.MeshStandardMaterial): number {
+  if (calibratedMaterials.has(mat)) return srgbLuma(mat.color);
+  calibratedMaterials.add(mat);
+
+  const origLuma = srgbLuma(mat.color);
+  const knee = 0.37;
+  if (origLuma < knee) {
+    const { r, g, b } = rgbScratch;
+    const s = 1 - origLuma / knee;
+    const targetLuma = origLuma + 0.17 * s * s;
+    const delta = targetLuma - origLuma;
+    const scale = origLuma > 1e-4 ? targetLuma / origLuma : 1;
+    mat.color.setRGB(
+      Math.min(1, 0.55 * (r + delta * 1.01) + 0.45 * (r * scale)),
+      Math.min(1, 0.55 * (g + delta * 1.00) + 0.45 * (g * scale)),
+      Math.min(1, 0.55 * (b + delta * 0.985) + 0.45 * (b * scale)),
+      THREE.SRGBColorSpace,
+    );
+  }
+
+  // Dark IKEA steel is powder-coated paint over metal; tame excessive metalness so diffuse form reads cleanly.
+  if (origLuma < 0.35 && mat.metalness > 0.16) {
+    const weight = THREE.MathUtils.clamp((0.35 - origLuma) / 0.07, 0, 1);
+    const coatedMetal = 0.14 + (mat.metalness - 0.14) * 0.12;
+    mat.metalness = THREE.MathUtils.lerp(mat.metalness, coatedMetal, weight);
+    if (mat.roughness < 0.44) {
+      mat.roughness = THREE.MathUtils.lerp(mat.roughness, 0.44, weight * 0.85);
+    }
+  }
+
+  const finalLuma = srgbLuma(mat.color);
+  attachDarkBevelSheen(mat, finalLuma);
+  return finalLuma;
+}
+
+function defaultStudioEdgeStyle(surfaceLuma: number): { color: number; opacity: number } {
+  if (surfaceLuma < 0.31) {
+    const darkness = THREE.MathUtils.clamp((0.31 - surfaceLuma) / 0.09, 0, 1);
+    return {
+      color: 0xc2bcb2,
+      opacity: 0.15 + 0.10 * darkness,
+    };
+  }
+  const transition = THREE.MathUtils.clamp((surfaceLuma - 0.31) / 0.05, 0, 1);
+  return {
+    color: 0x4b4237,
+    opacity: 0.18 + 0.08 * transition,
+  };
+}
 
 function baseSurfaceState(mesh: THREE.Mesh, mat: THREE.MeshStandardMaterial) {
   let state = baseSurfaceStates.get(mesh);
@@ -484,12 +637,49 @@ export function finalizeBuiltPart(
   built.group.userData.partId = id;
   const baseColors = new Map<THREE.Mesh, number>();
   const baseMaps = new Map<THREE.Mesh, THREE.Texture | null>();
+  const meshLumas = new Map<THREE.Mesh, number>();
   built.meshes.forEach((m) => {
     m.userData.partId = id;
     const mat = m.material as THREE.MeshStandardMaterial;
+    const calibratedLuma = calibrateDarkSurface(mat);
+    meshLumas.set(m, calibratedLuma);
     baseSurfaceState(m, mat);
     baseColors.set(m, mat.color.getHex());
     baseMaps.set(m, mat.map ?? null);
+  });
+
+  const seenEdgeMats = new Set<THREE.Material>();
+  built.edges.forEach((edge, idx) => {
+    const pairedMesh = edge.parent instanceof THREE.Mesh
+      ? edge.parent
+      : built.edges.length === built.meshes.length
+        ? built.meshes[idx]
+        : built.meshes[0];
+    const luma = pairedMesh ? (meshLumas.get(pairedMesh) ?? 0.5) : 0.5;
+    // RoundedBoxGeometry (seg=2) bevels fall under high EdgesGeometry thresholds (38-42°),
+    // leaving dark steel beams with zero structural lines; recover crisp bevel edges at 20°.
+    const posAttr = edge.geometry.getAttribute('position');
+    if (luma < 0.33 && pairedMesh && (!posAttr || posAttr.count === 0)) {
+      const recovered = new THREE.EdgesGeometry(pairedMesh.geometry, 20);
+      const count = recovered.getAttribute('position')?.count ?? 0;
+      if (count > 0 && count <= 900) {
+        edge.geometry.dispose();
+        edge.geometry = recovered;
+      } else {
+        recovered.dispose();
+      }
+    }
+    const style = defaultStudioEdgeStyle(luma);
+    let line = edge.material as THREE.LineBasicMaterial;
+    if (seenEdgeMats.has(line)) {
+      line = line.clone();
+      edge.material = line;
+    }
+    seenEdgeMats.add(line);
+    line.color.setHex(style.color);
+    line.transparent = true;
+    line.opacity = style.opacity;
+    baseEdgeStates.set(edge, style);
   });
 
   return {
@@ -545,6 +735,10 @@ export function stylePartObject(
     mat.polygonOffsetUnits = ghost ? 2 : base.polygonOffsetUnits;
     mat.roughness = manual ? 0.94 : base.roughness;
     mat.metalness = manual ? 0 : base.metalness;
+    const sheenUniform = darkSheenUniforms.get(mat);
+    if (sheenUniform) {
+      sheenUniform.value = manual || ghost ? 0 : sheenUniform.base;
+    }
 
     if (ghost) {
       mat.color.setHex(ghostSurface);
@@ -582,8 +776,10 @@ export function stylePartObject(
       line.color.setHex(0x181816);
       line.opacity = dimmed ? 0.25 : activeStep ? 1 : 0.90;
     } else {
-      line.color.setHex(0x4b4237);
-      line.opacity = xray && part.isWood ? 0.42 : dimmed ? 0.12 : 0.26;
+      const baseEdge = baseEdgeStates.get(edge);
+      const baseOpacity = baseEdge ? baseEdge.opacity : 0.26;
+      line.color.setHex(baseEdge ? baseEdge.color : 0x4b4237);
+      line.opacity = xray && part.isWood ? Math.max(0.32, baseOpacity * 1.6) : dimmed ? baseOpacity * 0.46 : baseOpacity;
     }
   }
 }

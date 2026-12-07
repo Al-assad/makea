@@ -653,7 +653,7 @@ export const BekvamViewport: React.FC<BekvamViewportProps> = (props) => {
 
             stylePartObject(obj, {
               visualStyle: p.visualStyle,
-              xray: false,
+              xray: p.xray,
               selected: false,
               hovered: st.hoveredPartId === spec.id,
               activeStep: true,

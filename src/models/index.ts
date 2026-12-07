@@ -1,16 +1,18 @@
 import type { FurnitureModelDefinition, IkeaCatalogItem } from '../types/furniture';
-import { bekvamModel } from './bekvam';
-import { billyModel } from './billy';
 import { fjallboModel } from './fjallbo';
+import { freddeModel } from './fredde';
+import { poangModel } from './poang';
 import { raskogModel } from './raskog';
+import { buildStockholmSofa } from './stockholmSofa';
 import { createParametricFurnitureModel, fitExplodeTravel } from './parametricFactory';
 
 /** Eagerly loaded bespoke models used on the LandingHero showcase (zero initial flicker). */
 export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
-  bekvamModel,
-  billyModel,
-  fjallboModel,
+  poangModel,
   raskogModel,
+  fjallboModel,
+  freddeModel,
+  buildStockholmSofa(),
 ].map(fitExplodeTravel);
 
 /**
@@ -20,11 +22,12 @@ export const EAGER_BESPOKE_MODELS: FurnitureModelDefinition[] = [
 const rawLoaders: Record<string, () => Promise<FurnitureModelDefinition>> = {
   alex: () => import('./alex').then((m) => m.alexModel),
   baggebo: () => import('./baggebo').then((m) => m.baggeboModel),
+  bekvam: () => import('./bekvam').then((m) => m.bekvamModel),
   besta: () => import('./besta').then((m) => m.bestaModel),
+  billy: () => import('./billy').then((m) => m.billyModel),
   brimnes: () => import('./brimnes').then((m) => m.brimnesModel),
   dalfred: () => import('./dalfred').then((m) => m.dalfredModel),
   eket: () => import('./eket').then((m) => m.eketModel),
-  fredde: () => import('./fredde').then((m) => m.freddeModel),
   frosta: () => import('./frosta').then((m) => m.frostaModel),
   gladom: () => import('./gladom').then((m) => m.gladomModel),
   hemnes: () => import('./hemnes').then((m) => m.hemnesModel),
@@ -106,7 +109,6 @@ const rawLoaders: Record<string, () => Promise<FurnitureModelDefinition>> = {
   mittzon: () => import('./mittzon').then((m) => m.mittzonModel),
   norden: () => import('./norden').then((m) => m.nordenModel),
   pax: () => import('./pax').then((m) => m.paxModel),
-  poang: () => import('./poang').then((m) => m.poangModel),
   strandmon: () => import('./strandmon').then((m) => m.strandmonModel),
   tobias: () => import('./tobias').then((m) => m.tobiasModel),
   trofast: () => import('./trofast').then((m) => m.trofastModel),
@@ -128,7 +130,6 @@ const rawLoaders: Record<string, () => Promise<FurnitureModelDefinition>> = {
   nyhamn: () => import('./nyhamn').then((m) => m.buildNyhamn()),
   hammarn: () => import('./hammarn').then((m) => m.buildHammarn()),
   askeby: () => import('./askeby').then((m) => m.buildAskeby()),
-  'stockholm-sofa': () => import('./stockholmSofa').then((m) => m.buildStockholmSofa()),
   jattebo: () => import('./jattebo').then((m) => m.buildJattebo()),
 };
 
@@ -262,7 +263,7 @@ export const FURNITURE_MODEL_MAP: Record<string, FurnitureModelDefinition> = Obj
   EAGER_BESPOKE_MODELS.map((model) => [model.meta.id, model]),
 );
 
-export const DEFAULT_FURNITURE_ID = 'bekvam';
+export const DEFAULT_FURNITURE_ID = 'poang';
 
 const parametricModels = new Map<string, FurnitureModelDefinition>();
 const inflightBespokeLoads = new Map<string, Promise<FurnitureModelDefinition>>();

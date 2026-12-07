@@ -18,211 +18,716 @@
   transform: translateY(1.5px);
   box-shadow: 0 .5px 0 #003a6e;
 }
-.makea-landing button { font: inherit; cursor: pointer; }
-.makea-landing button:focus-visible,
-.makea-view-toggle:focus-visible { outline: 3px solid #196aa8; outline-offset: 2px; }
+
+/* ==================== GLOBAL AUTHOR CONTACT LINKS ==================== */
+.makea-tool-divider {
+  width: 1px;
+  height: 18px;
+  margin-inline: 2px;
+  background: #d2cbbd;
+  flex: none;
+}
+.makea-social-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--ink);
+  flex: none;
+}
+.makea-author-colophon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  color: #7a7568;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.makea-colophon-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.makea-colophon-sep {
+  opacity: .55;
+}
+.makea-author-colophon a {
+  color: #4f4b41;
+  font-weight: 650;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(79, 75, 65, .28);
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.makea-author-colophon a:hover {
+  color: var(--blue, #0058a3);
+  border-color: var(--blue, #0058a3);
+}
+.makea-author-colophon a:focus-visible {
+  outline: 2px solid var(--blue, #0058a3);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ==================== LANDING SHELL (UNIFIED MAKEA TACTILE SYSTEM) ==================== */
 .makea-landing {
-  --ink: #242720;
-  --muted: #625f53;
-  --rule: #d4d0c3;
   box-sizing: border-box;
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: 60px minmax(0,1fr);
+  grid-template-rows: 56px minmax(0, 1fr);
   color: var(--ink);
-  background: var(--paper);
+  background: var(--room);
   overflow: hidden;
 }
-.makea-landing *, .makea-view-toggle * { box-sizing: border-box; }
+.makea-landing *,
+.makea-view-toggle * {
+  box-sizing: border-box;
+}
+.makea-landing button {
+  font: inherit;
+  cursor: pointer;
+}
+.makea-landing button:focus-visible,
+.makea-landing a:focus-visible,
+.makea-view-toggle:focus-visible {
+  outline: 2px solid var(--blue, #0058a3);
+  outline-offset: 2px;
+}
+
+/* Top Bar — sits directly on --room with no divider line, matching Workbench .paper-topbar */
 .makea-landing-bar {
-  z-index: 3;
+  position: relative;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  gap: 8px;
-  padding-inline: clamp(16px,3.6vw,64px);
-  border-bottom: 1px solid var(--rule);
+  gap: 12px;
+  padding: 0 14px;
 }
-.makea-brand, .makea-landing-tools, .makea-built, .makea-sound {
+.makea-brand,
+.makea-landing-tools,
+.makea-built {
   display: inline-flex;
   align-items: center;
 }
-.makea-brand { gap: 9px; position: relative; }
-.makea-brand-mark { width: 29px; height: 34px; }
-.makea-brand > strong { font-size: 24px; font-weight: 900; line-height: 1; letter-spacing: -.075em; }
-.makea-built { background: #f5c518; gap: 3px; padding: 3px 7px; border-radius: 20px; font-size: 11px; font-weight: 800; }
-.makea-landing-tools { gap: 9px; }
-.makea-landing-tools .makea-view-toggle, .makea-landing-tools .lang-trigger, .makea-sound {
-  height: 34px; min-height: 0; border-radius: 9px; color: var(--ink);
+.makea-brand {
+  gap: 8px;
+  position: relative;
+  flex: none;
+  padding-left: 2px;
 }
-.makea-landing-tools .makea-view-toggle[aria-pressed="true"] { color: #ffffff; }
-.makea-sound { width: 34px; justify-content: center; }
+.makea-brand-mark {
+  width: 26px;
+  height: auto;
+  flex: none;
+}
+.makea-brand > strong {
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.07em;
+}
+.makea-built {
+  background: var(--yellow, #f5c518);
+  color: #1c1910;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.makea-landing-tools {
+  gap: 7px;
+  flex: none;
+}
+
+/* Desktop Two-Panel Desk Layout — matching Catalog (.game-home-shell) & Workbench (.paper-layout) */
 .makea-landing-body {
   display: grid;
-  grid-template-columns: minmax(360px,44%) minmax(0,1fr);
+  grid-template-columns: minmax(360px, 42%) minmax(0, 1fr);
+  gap: 12px;
   width: 100%;
-  max-width: 1800px;
-  margin-inline: auto;
   min-height: 0;
-  padding: clamp(18px,3.2vh,42px) clamp(18px,3.6vw,64px);
+  padding: 0 12px 12px;
 }
 .makea-intro {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  padding: 0 clamp(24px,4vw,78px) 0 0;
+  justify-content: space-between;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  padding: clamp(28px, 3.8vh, 48px) clamp(28px, 3.6vw, 56px) 24px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
-.makea-intro-copy { margin-block: auto; padding-block: 12px; }
-.makea-eyebrow {
-  display: inline-block;
-  max-width: 100%;
-  margin: 0 0 clamp(12px,2.6vh,32px);
-  padding: 6px 9px;
-  background: #f5c518;
-  color: #383322;
-  border-radius: 4px;
-  font-size: clamp(10px,.87vw,13px);
-  font-weight: 750;
-  line-height: 1.3;
+.makea-intro-copy {
+  margin-block: auto;
+  padding-block: 10px 20px;
+  width: 100%;
 }
 .makea-intro h1 {
   margin: 0;
   color: var(--ink);
-  max-width: 15em;
-  font-size: clamp(38px,min(4.4vw,7.7vh),80px);
-  font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -.052em;
+  max-width: 13ch;
+  font-size: clamp(34px, min(3.9vw, 6.4vh), 60px);
+  font-weight: 840;
+  line-height: 1.08;
+  letter-spacing: -.045em;
   text-wrap: balance;
   overflow-wrap: break-word;
 }
-.makea-intro:lang(zh) h1, .makea-intro:lang(ja) h1, .makea-intro:lang(ko) h1 { line-height: 1.15; letter-spacing: -.048em; }
+.makea-intro:lang(zh) h1,
+.makea-intro:lang(ja) h1,
+.makea-intro:lang(ko) h1 {
+  line-height: 1.16;
+  letter-spacing: -.04em;
+}
 .makea-lead {
-  margin: clamp(12px,2vh,22px) 0 0;
-  max-width: 44ch;
-  color: #515446;
-  font-size: clamp(14px,1.12vw,19px);
-  line-height: 1.55;
+  margin: clamp(14px, 2.2vh, 22px) 0 0;
+  max-width: 34ch;
+  color: var(--quiet);
+  font-size: clamp(14px, 1.05vw, 16.5px);
+  line-height: 1.62;
   text-wrap: pretty;
 }
-.makea-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(17px,3vh,36px); }
+:lang(zh) .makea-lead {
+  max-width: 16.8em;
+}
+:lang(ja) .makea-lead,
+:lang(ko) .makea-lead {
+  max-width: 19.5em;
+}
+.makea-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: clamp(22px, 3.4vh, 34px);
+}
 .makea-landing .makea-key {
-  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  min-height: 44px; padding: 9px 15px; border-radius: 10px;
-  font-size: clamp(12px,.95vw,15px); font-weight: 750; line-height: 1.18; text-align: center;
-  transition: transform .12s ease, box-shadow .12s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 740;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms ease, box-shadow 110ms ease;
 }
-.makea-key-primary { color: white; background: #0058a3; border: 1px solid #0058a3; box-shadow: 0 2px 0 #003a6e; }
-.makea-key-primary:hover { background: #004f92; }
-.makea-key-secondary { color: var(--ink); background: var(--paper-card); border: 1px solid #d6d0c1; box-shadow: 0 2px 0 #c4bda9; }
-.makea-key-secondary::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #f5c518; }
-.makea-key:active { transform: translateY(1.5px); box-shadow: none; }
-.makea-facts {
-  display: flex; align-items: flex-start; gap: 0;
-  list-style: none; margin: clamp(18px,3.6vh,38px) 0 0; padding: 0;
-  color: var(--muted); font-size: clamp(10px,.84vw,13px); line-height: 1.4; font-weight: 650;
+.makea-landing .makea-key.makea-key-primary {
+  color: #ffffff;
+  background: var(--blue, #0058a3);
+  border: 1px solid #004480;
+  box-shadow: 0 2px 0 #003a6e;
 }
-.makea-facts li { padding-inline: 10px; }
-.makea-facts li:first-child { padding-inline-start: 0; }
-.makea-facts li + li { border-inline-start: 1px solid var(--rule); }
-.makea-preview-controls { width: 100%; max-width: 420px; margin-top: 9px; padding-top: 13px; border-top: 1px solid var(--rule); }
-.makea-preview-label { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.makea-preview-label button { display: inline-flex; align-items: center; gap: 3px; padding: 4px 1px; color: #0058a3; background: none; border: 0; font-weight: 750; }
-.makea-preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
-.makea-preview-tabs button {
-  padding: 6px 10px; min-height: 30px; border: 1px solid var(--rule); border-radius: 7px;
-  background: transparent; color: var(--ink); font-size: 11px; font-weight: 750; letter-spacing: .025em;
+.makea-landing .makea-key.makea-key-primary:hover {
+  background: #0065ba;
+  border-color: #004480;
 }
-.makea-preview-tabs button:hover { background: var(--paper-card); }
-.makea-preview-tabs button[aria-pressed="true"] { border-color: #0058a3; color: #004580; background: #e4eff7; }
-.makea-colophon { display: block; margin-top: clamp(9px,2vh,20px); color: var(--muted); font-size: 10px; line-height: 1.35; }
+.makea-landing .makea-key.makea-key-secondary {
+  color: var(--ink);
+  background: var(--paper-card);
+  border: 1px solid var(--stage-outline);
+  box-shadow: 0 2px 0 var(--stage-lip);
+}
+.makea-landing .makea-key.makea-key-secondary:hover {
+  background: #ffffff;
+  border-color: #bdb5a4;
+}
+.makea-landing .makea-key:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 .5px 0 var(--stage-lip);
+}
+.makea-landing .makea-key.makea-key-primary:active {
+  box-shadow: 0 .5px 0 #003a6e;
+}
+.makea-colophon {
+  padding-top: 12px;
+}
+
+/* 3D Studio Stage Panel — exact same card grammar as .paper-stage & .game-stage-area */
 .makea-model-stage {
-  position: relative; isolation: isolate; min-height: 0; min-width: 0; overflow: hidden;
-  background: radial-gradient(ellipse 76% 68% at 50% 42%, #f7f4ec 0%, #ebe6da 65%, #e1dbcc 100%);
-  border: 1px solid #d6d0c2; border-radius: 20px;
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d6d0c2;
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse 76% 68% at 50% 44%, #fcfaf4 0%, #f1ece0 62%, #e6e0d2 100%);
   transition: background 180ms ease;
 }
-.makea-model-stage[data-view="sketch"] { background: #ffffff; border-color: #dcd7cb; }
-.makea-model-ticket {
-  position: absolute; right: 16px; top: 16px; display: grid; justify-items: end; gap: 2px;
-  padding: 7px 10px; border-radius: 9px;
-  font-size: 11px; line-height: 1.3; color: var(--muted); pointer-events: none;
+
+/* IKEA-Inspired Minimalist Spec Tag */
+.makea-landing .makea-model-stage .makea-model-ticket {
+  position: absolute;
+  right: 18px;
+  top: 18px;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--stage-outline);
+  border-right: 3px solid var(--yellow, #f5c518);
+  background: var(--stage-ivory);
+  box-shadow: 0 1px 0 var(--stage-lip);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
 }
-.makea-model-ticket strong { color: var(--ink); font-size: 15px; font-weight: 800; }
-.makea-part-caption {
-  position: absolute; left: 14px; top: 14px; max-width: 54%;
-  padding: 7px 10px; border-radius: 9px; pointer-events: none;
-  display: grid; gap: 3px; color: var(--muted); font-size: 11px; line-height: 1.3;
-  animation: makea-caption-in .15s ease-out;
+.makea-ticket-head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
-.makea-part-caption strong { color: var(--ink); font-size: 13px; }
-@keyframes makea-caption-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }
-.makea-stage-foot { position: absolute; inset: auto 14px 14px; display: flex; justify-content: space-between; align-items: end; gap: 6px; pointer-events: none; }
-.makea-drag-hint, .makea-reset { display: flex; align-items: center; gap: 6px; border-radius: 7px; color: #49463e; font-size: 11px; line-height: 1.25; }
-.makea-drag-hint { padding: 5px 7px; }
-.makea-drag-hint svg { flex: none; }
-.makea-stage-foot .makea-reset { pointer-events: auto; flex: none; padding: 6px 9px; font-size: 12px; font-weight: 700; }
-@media (max-width: 750px) and (orientation: portrait) {
-  .makea-landing-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(90px,1fr) auto auto; gap: 8px; padding: 10px 14px max(8px,env(safe-area-inset-bottom)); }
-  .makea-intro { display: contents; }
-  .makea-intro-copy { grid-row: 1; margin: 0; padding: 0; }
-  .makea-model-stage { grid-row: 2; }
-  .makea-preview-controls { grid-row: 3; max-width: none; margin: 0; padding: 0; border: 0; }
-  .makea-colophon { grid-row: 4; margin: 0; font-size: 9px; }
-  .makea-eyebrow { margin-bottom: 6px; padding: 4px 7px; font-size: 10px; }
-  .makea-intro h1 { max-width: 22em; font-size: clamp(25px,6vw,42px); }
-  .makea-lead { margin-top: 5px; font-size: 13px; line-height: 1.35; max-width: 62ch; }
-  .makea-actions { margin-top: 10px; gap: 7px; flex-wrap: nowrap; }
-  .makea-landing .makea-key { min-height: 38px; padding: 6px 9px; gap: 6px; font-size: 12px; }
-  .makea-key svg { flex: none; }
-  .makea-facts { margin-top: 11px; font-size: 10px; line-height: 1.22; }
-  .makea-facts li { padding-inline: 6px; }
-  .makea-preview-label { font-size: 11px; }
-  .makea-preview-tabs { padding-top: 2px; }
-  .makea-model-ticket { right: 8px; top: 8px; font-size: 10px; padding: 4px 7px; }
-  .makea-model-ticket strong { font-size: 13px; }
-  .makea-stage-foot { inset: auto 7px 7px; }
-  .makea-drag-hint { font-size: 10px; max-width: 80%; }
+.makea-model-ticket strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 820;
+  letter-spacing: -.02em;
 }
-@media (max-width: 560px) {
-  .makea-landing-bar { padding-inline: 8px; gap: 3px; }
-  .makea-landing-tools { gap: 4px; }
-  .makea-brand { gap: 3px; }
-  .makea-brand-mark { width: 21px; height: 25px; }
-  .makea-brand > strong { font-size: 18px; }
-  .makea-built { position: absolute; top: 100%; right: 0; padding: 1px 4px; font-size: 9px; }
-  .makea-built svg { width: 9px; height: 9px; }
-  .makea-landing-tools .makea-view-toggle { padding-inline: 8px; gap: 4px; font-size: 11px; }
-  .makea-landing-tools .lang-trigger { padding-inline: 5px; gap: 3px; }
-  .makea-landing-tools .lang-trigger > svg:last-child { display: none; }
-  .makea-landing-tools .lang-menu { right: 0; left: auto; }
-  .makea-sound { width: 30px; }
+.makea-ticket-name {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 560;
 }
-@media (max-height: 580px) and (orientation: landscape) {
-  .makea-landing-body { grid-template-columns: minmax(260px,44%) minmax(0,1fr); padding: 10px 16px; }
-  .makea-intro { justify-content: flex-start; padding-right: 14px; }
-  .makea-intro-copy { padding: 0; }
-  .makea-intro h1 { font-size: clamp(25px,3.2vw,38px); }
-  .makea-lead { font-size: 12px; margin-top: 6px; }
-  .makea-eyebrow, .makea-actions, .makea-facts { margin-block: 6px; }
+.makea-ticket-dim {
+  color: #777266;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
-@media (prefers-reduced-motion: reduce) {
-  .makea-part-caption { animation: none; }
-  .makea-view-toggle, .makea-key { transition: none; }
+
+/* Part Hover Callout */
+.makea-landing .makea-model-stage .makea-part-caption {
+  position: absolute;
+  left: 18px;
+  top: 18px;
+  max-width: 50%;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--stage-outline);
+  background: var(--stage-ivory);
+  box-shadow: 0 1px 0 var(--stage-lip);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  display: grid;
+  gap: 2px;
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1.3;
+  animation: makea-caption-in .14s ease-out;
 }
+.makea-part-caption strong {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 740;
+}
+@keyframes makea-caption-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Stage Bottom Floating Dock — matches Workbench .paper-modes recessed trough & tactile keys */
+.makea-stage-dock-wrap {
+  position: absolute;
+  inset: auto 20px 18px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+.makea-stage-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--stage-outline);
+  background: var(--stage-ivory);
+  box-shadow: 0 1.5px 0 var(--stage-lip), 0 8px 22px -12px rgba(34, 28, 18, .18);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+.makea-preview-tabs {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #d4cdbe;
+  border-radius: 11px;
+  background: #e2dcd0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.makea-preview-tabs::-webkit-scrollbar {
+  display: none;
+}
+.makea-preview-tabs button {
+  flex: none;
+  padding: 5px 10px;
+  min-height: 29px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #535047;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .015em;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.makea-preview-tabs button:hover {
+  color: var(--ink);
+  background: rgba(253, 251, 246, .55);
+}
+.makea-preview-tabs button[aria-pressed="true"] {
+  background: var(--paper-card);
+  color: var(--blue);
+  box-shadow: 0 1.5px 0 #cfc8b6, 0 2px 5px rgba(45, 38, 24, .06);
+}
+.makea-dock-divider {
+  width: 1px;
+  height: 20px;
+  background: #d6d0c2;
+  flex: none;
+}
+.makea-landing .makea-stage-dock .makea-view-toggle {
+  min-height: 32px;
+  height: 32px;
+  padding-inline: 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #ece7db;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.makea-landing .makea-stage-dock .makea-view-toggle:hover:not([aria-pressed="true"]) {
+  background: #e2dccb;
+}
+.makea-landing .makea-stage-dock .makea-view-toggle[aria-pressed="true"] {
+  border-color: #004480;
+  background: var(--blue, #0058a3);
+  color: #ffffff;
+  box-shadow: 0 1.5px 0 #003a6e;
+}
+.makea-landing .makea-stage-dock .makea-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #ece7db;
+  color: #4f4b42;
+  font-size: 12px;
+  font-weight: 680;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.makea-landing .makea-stage-dock .makea-reset:hover {
+  background: #e2dccb;
+  color: var(--ink);
+}
+.makea-landing .makea-stage-dock-wrap .makea-drag-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #7c776b;
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 1.2;
+}
+
+.makea-stage-view-corner {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+}
+.makea-stage-foot {
+  position: absolute;
+  inset: auto 12px 12px;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.makea-stage-foot .makea-reset {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ==================== NARROW DESKTOP (781px..1140px) ==================== */
+@media (max-width: 1140px) and (min-width: 781px) {
+  .makea-stage-dock-wrap {
+    inset: auto 12px 16px;
+  }
+  .makea-preview-tabs button {
+    padding: 5px 8px;
+    font-size: 11.5px;
+    letter-spacing: .01em;
+  }
+}
+
+/* ==================== MOBILE & NARROW VIEWPORT (<= 780px) ==================== */
+@media (max-width: 780px) {
+  .makea-landing {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--room);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .makea-landing-bar {
+    flex: none;
+    height: 50px;
+    padding: 4px 12px 0;
+  }
+  .makea-brand {
+    gap: 7px;
+    padding-left: 0;
+  }
+  .makea-brand-mark {
+    width: 24px;
+  }
+  .makea-brand > strong {
+    font-size: 19px;
+  }
+  .makea-built {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+  .makea-landing-tools {
+    gap: 5px;
+  }
+  .makea-landing-tools .lang-trigger {
+    min-height: 32px;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .makea-landing-tools .icon {
+    width: 32px;
+    min-height: 32px;
+  }
+  .makea-landing-mobile {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 560px;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 6px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .makea-mobile-head {
+    flex: none;
+    padding-inline: 2px;
+  }
+  .makea-mobile-head h1 {
+    margin: 0;
+    text-align: left;
+    color: var(--ink);
+    font-size: clamp(20px, 5.4vw, 26px);
+    font-weight: 840;
+    line-height: 1.18;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  .makea-landing-mobile .makea-model-stage {
+    flex: 1;
+    min-height: 210px;
+    border-radius: 16px;
+    border: 1px solid #d6d0c2;
+    background: radial-gradient(ellipse 76% 68% at 50% 44%, #fcfaf4 0%, #f1ece0 64%, #e6e0d2 100%);
+  }
+  .makea-landing-mobile .makea-stage-view-corner .makea-view-toggle {
+    min-height: 32px;
+    padding-inline: 11px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .makea-landing-mobile .makea-model-stage .makea-model-ticket {
+    right: 12px;
+    top: 12px;
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+  .makea-landing-mobile .makea-model-ticket strong {
+    font-size: 13px;
+  }
+  .makea-landing-mobile .makea-ticket-dim {
+    font-size: 10.5px;
+  }
+  .makea-landing-mobile .makea-preview-tabs {
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 13px;
+    background: #dfd9cb;
+    border: 1px solid #d0c9b8;
+    box-shadow: inset 0 1px 2px rgba(45, 38, 24, .08);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .makea-landing-mobile .makea-preview-tabs button {
+    flex: 1 0 auto;
+    min-width: 0;
+    min-height: 33px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    font-size: clamp(10.5px, 2.85vw, 12px);
+    font-weight: 740;
+    letter-spacing: 0;
+    text-align: center;
+  }
+  .makea-landing-mobile .makea-actions {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr);
+    gap: 8px;
+    margin-top: 0;
+    width: 100%;
+  }
+  .makea-landing-mobile .makea-key {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: clamp(13px, 3.6vw, 14.5px);
+    font-weight: 750;
+  }
+  .makea-landing-mobile .makea-key span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .makea-landing-mobile .makea-colophon {
+    flex: none;
+    padding-top: 2px;
+    justify-content: center;
+    text-align: center;
+    font-size: 10.5px;
+    gap: 2px 5px;
+  }
+}
+
+@media (max-width: 430px) {
+  .makea-landing-bar {
+    padding: 4px 10px 0;
+  }
+  .makea-landing-tools {
+    gap: 4px;
+  }
+  .makea-landing-tools .makea-tool-divider,
+  .makea-landing-tools .lang-trigger > svg:first-child {
+    display: none;
+  }
+  .makea-landing-tools .lang-trigger {
+    min-height: 30px;
+    padding-inline: 8px;
+    font-size: 11.5px;
+  }
+  .makea-landing-tools .icon {
+    width: 30px;
+    min-height: 30px;
+  }
+  .makea-landing-mobile {
+    padding-inline: 10px;
+  }
+  .makea-landing-mobile .makea-colophon > .makea-colophon-sep {
+    display: none;
+  }
+  .makea-landing-mobile .makea-colophon {
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
 @media (max-width: 365px) {
-  .makea-landing-bar { padding-inline: 5px; }
-  .makea-landing-tools { gap: 3px; }
-  .makea-landing-tools .lang-trigger { font-size: 11px; padding-inline: 5px; }
-  .makea-landing-tools .lang-trigger > svg:first-child { display: none; }
-  .makea-landing-tools .makea-view-toggle { padding-inline: 6px; }
-  .makea-brand-mark { width: 19px; }
-  .makea-brand > strong { font-size: 17px; }
+  .makea-brand-mark {
+    width: 21px;
+  }
+  .makea-brand > strong {
+    font-size: 17px;
+  }
+  .makea-landing-mobile .makea-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 580px) and (orientation: landscape) and (min-width: 781px) {
+  .makea-intro {
+    padding-block: 16px;
+  }
+  .makea-intro h1 {
+    font-size: clamp(26px, 3.2vw, 38px);
+  }
+  .makea-lead {
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  .makea-actions {
+    margin-top: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .makea-part-caption {
+    animation: none;
+  }
+  .makea-view-toggle,
+  .makea-key,
+  .makea-preview-tabs button {
+    transition: none;
+  }
 }
