@@ -60,6 +60,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = LOCALE_META[locale].htmlLang;
     document.title = t('app.documentTitle');
+    const description = t('app.metaDescription');
+    const metaDesc = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (metaDesc) metaDesc.content = description;
   }, [locale, t]);
 
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);

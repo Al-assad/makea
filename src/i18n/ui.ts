@@ -2,7 +2,15 @@ import type { Locale } from './types';
 
 // Order: Simplified Chinese, English, Japanese, Korean, German, Swedish.
 const messages = {
-  'app.documentTitle': ['MAKEA · 3D 家具拆装图鉴','MAKEA · Playable 3D Furniture Studio','MAKEA · つくって遊ぶ 3D 家具図鑑','MAKEA · 직접 조립하는 3D 가구 도감','MAKEA · Interaktive 3D-Möbelwerkstatt','MAKEA · Interaktiv 3D-möbelverkstad'],
+  'app.documentTitle': ['MAKEA · 宜家 3D 家具拆装工坊','MAKEA · Playable 3D Furniture Studio','MAKEA · つくって遊ぶ 3D 家具図鑑','MAKEA · 직접 조립하는 3D 가구 도감','MAKEA · Interaktive 3D-Möbelwerkstatt','MAKEA · Interaktiv 3D-möbelverkstad'],
+  'app.metaDescription': [
+    '在线拆开平板纸箱，旋转、透视并亲手拼装 250 款经典宜家 3D 家具。',
+    'Unpack, spin, X-ray, and assemble 250 iconic flat-pack furniture pieces in 3D.',
+    '250点の定番家具をブラウザで開梱・分解・透視し、実物の手順どおりに3Dで組み立てられます。',
+    '250개의 클래식 조립 가구를 3D로 분해·투시하고 실제 순서대로 직접 조립해 보세요.',
+    '250 Möbelklassiker online in 3D auspacken, zerlegen, durchleuchten und Schritt für Schritt aufbauen.',
+    'Packa upp, spräng, röntga och bygg 250 klassiska möbler i 3D steg för steg.',
+  ],
   language: ['语言','Language','言語','언어','Sprache','Språk'],
   shelf: ['货架','Catalog','カタログ','카탈로그','Katalog','Katalog'],
   catalog: ['宜家家具目录','IKEA furniture catalog','IKEA 家具カタログ','이케아 가구 카탈로그','IKEA Möbelkatalog','IKEA möbelkatalog'],
