@@ -4,14 +4,23 @@
 
 [English](./README.md) · [中文](./README.zh-CN.md)
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-makea.pages.dev-0058a3?logo=cloudflarepages&logoColor=white)](https://makea.pages.dev)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 [![CI](https://github.com/Al-assad/makea/actions/workflows/ci.yml/badge.svg)](https://github.com/Al-assad/makea/actions/workflows/ci.yml)
 
----
+<p align="center">
+  <a href="https://makea.pages.dev">
+    <img src="./docs/screenshots/hero-en.webp" alt="MAKEA — Playable 3D Furniture Assembly Studio" width="100%" />
+  </a>
+</p>
 
 ## Live Demo
 
-Deployed on Cloudflare Pages: **[https://makea.pages.dev](https://makea.pages.dev)** *(default `*.pages.dev` deployment URL — replace if a custom domain is configured)*
+**[Play MAKEA Live → https://makea.pages.dev](https://makea.pages.dev)**
+
+| 266-Item 3D Catalog | Playable 3D Assembly Studio |
+| :---: | :---: |
+| ![MAKEA Catalog](./docs/screenshots/catalog-en.webp) | ![MAKEA Assembly Studio](./docs/screenshots/studio-en.webp) |
 
 ---
 

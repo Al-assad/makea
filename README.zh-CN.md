@@ -4,14 +4,23 @@
 
 [English](./README.md) · [中文](./README.zh-CN.md)
 
+[![在线体验](https://img.shields.io/badge/Live_Demo-makea.pages.dev-0058a3?logo=cloudflarepages&logoColor=white)](https://makea.pages.dev)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 [![CI](https://github.com/Al-assad/makea/actions/workflows/ci.yml/badge.svg)](https://github.com/Al-assad/makea/actions/workflows/ci.yml)
 
----
+<p align="center">
+  <a href="https://makea.pages.dev">
+    <img src="./docs/screenshots/hero-zh.webp" alt="MAKEA — 可玩 3D 家具拼装工作室" width="100%" />
+  </a>
+</p>
 
 ## 在线体验
 
-部署于 Cloudflare Pages：**[https://makea.pages.dev](https://makea.pages.dev)** *（默认 `*.pages.dev` 部署地址，如绑定自定义域名可替换）*
+**[立即体验 MAKEA → https://makea.pages.dev](https://makea.pages.dev)**
+
+| 266 款 3D 家具货架 | 交互式 3D 拼装工坊 |
+| :---: | :---: |
+| ![MAKEA 货架](./docs/screenshots/catalog-zh.webp) | ![MAKEA 拼装工坊](./docs/screenshots/studio-zh.webp) |
 
 ---
 
